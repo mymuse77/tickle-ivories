@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { audio } from '@/audio/engine'
 import { AppHeader } from '@/components/AppHeader'
+import { autoConnectMidi } from '@/instrument/webMidi'
 import { FreePage } from '@/pages/FreePage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { PracticePage } from '@/pages/PracticePage'
@@ -27,6 +28,7 @@ export default function App() {
 
   useEffect(() => {
     void useLibrary.getState().load()
+    autoConnectMidi()
 
     const init = () => {
       void audio.init()

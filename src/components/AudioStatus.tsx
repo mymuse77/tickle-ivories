@@ -2,7 +2,7 @@ import { Loader2, Music, Piano, VolumeX } from 'lucide-react'
 import { useAudioVoice } from '@/audio/engine'
 
 const LABELS = {
-  off: '点击任意琴键启用声音',
+  off: '点击页面任意处启用声音',
   loading: '正在加载钢琴采样…',
   sampler: '钢琴采样',
   synth: '合成音色（采样加载失败）',

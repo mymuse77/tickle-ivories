@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Minus, Pause, Play, RotateCcw, X } from 'lucide-react
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { audio } from '@/audio/engine'
+import { MidiStatus } from '@/components/MidiStatus'
 import { NoteHighway } from '@/components/NoteHighway'
 import { PracticeSettings } from '@/components/PracticeSettings'
 import { PianoKeyboard } from '@/components/PianoKeyboard'
@@ -124,6 +125,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
         ) : (
           <div className="w-[240px] shrink-0" />
         )}
+        <MidiStatus compact />
         <PracticeSettings song={song} session={session} />
       </header>
 

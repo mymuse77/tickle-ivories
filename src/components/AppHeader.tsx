@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { AudioStatus } from './AudioStatus'
+import { MidiStatus } from './MidiStatus'
 
 function PianoGlyph() {
   return (
@@ -42,7 +43,8 @@ export function AppHeader() {
           </NavLink>
         ))}
       </nav>
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-2">
+        <MidiStatus />
         <AudioStatus />
       </div>
     </header>

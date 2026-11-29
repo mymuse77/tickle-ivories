@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { audio } from '@/audio/engine'
 import { attachComputerKeyboard } from '@/instrument/computerKeyboard'
 import { instrument } from '@/instrument/instrument'
 import { keyLights } from '@/instrument/keyLights'
 import { frameLoop } from '@/lib/frameLoop'
+import { createAutoLights } from '@/practice/autoLights'
 import {
   PracticeSession,
   type PracticeMode,
@@ -55,39 +56,9 @@ export function usePracticeSession(song: Song) {
     return s
   })
   const [ui, setUi] = useState<PracticeUi>(() => snap(session))
-  const litRef = useRef(new Set<number>())
 
   useEffect(() => {
-    const notes = session.notes
-    const maxDur = Math.max(0, ...notes.map((n) => n.duration))
-
-    const clearLit = () => {
-      for (const i of litRef.current) keyLights.unhold(notes[i].midi, `auto:${i}`)
-      litRef.current.clear()
-    }
-
-    const syncLights = (t: number) => {
-      const next = new Set<number>()
-      if (session.mode === 'listen' && session.playing) {
-        let hi = notes.length
-        let lo = 0
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1
-          if (notes[mid].time <= t) lo = mid + 1
-          else hi = mid
-        }
-        for (let i = lo - 1; i >= 0 && notes[i].time + maxDur > t; i--) {
-          if (notes[i].time + notes[i].duration > t) next.add(i)
-        }
-      }
-      for (const i of next) {
-        if (!litRef.current.has(i)) keyLights.hold(notes[i].midi, `auto:${i}`, session.hands[i])
-      }
-      for (const i of litRef.current) {
-        if (!next.has(i)) keyLights.unhold(notes[i].midi, `auto:${i}`)
-      }
-      litRef.current = next
-    }
+    const autoLights = createAutoLights(session)
 
     const toggle = async () => {
       await audio.init()
@@ -97,7 +68,7 @@ export function usePracticeSession(song: Song) {
 
     const unsubscribeSession = session.on((e) => {
       if (e.type === 'seek' || e.type === 'state' || e.type === 'stats') {
-        if (e.type === 'seek' || session.mode !== 'listen') clearLit()
+        if (e.type === 'seek' || session.mode !== 'listen') autoLights.clear()
         setUi(snap(session))
       }
     })
@@ -106,7 +77,7 @@ export function usePracticeSession(song: Song) {
     }, 100)
     const unsubscribeFrame = frameLoop.subscribe(() => {
       session.update()
-      syncLights(session.time)
+      autoLights.sync(session.time)
     })
     const detachKeyboard = attachComputerKeyboard()
     const unsubscribeInstrument = instrument.subscribe((e) => {
@@ -144,7 +115,7 @@ export function usePracticeSession(song: Song) {
       unsubscribeInstrument()
       window.removeEventListener('keydown', onSpace)
       document.removeEventListener('visibilitychange', onVisibility)
-      clearLit()
+      autoLights.clear()
       keyLights.clear()
       session.dispose()
     }

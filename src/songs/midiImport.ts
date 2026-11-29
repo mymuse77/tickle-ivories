@@ -42,6 +42,8 @@ export function parseMidi(data: ArrayBuffer, fileName: string): Song {
   })
   if (!notes.length) throw new ImportError('这个 MIDI 文件里没有可弹奏的音符')
   notes.sort((a, b) => a.time - b.time || a.midi - b.midi)
+  let duration = 0
+  for (const n of notes) duration = Math.max(duration, n.time + n.duration)
 
   return {
     id: crypto.randomUUID(),
@@ -49,7 +51,7 @@ export function parseMidi(data: ArrayBuffer, fileName: string): Song {
     source: 'upload',
     kind: 'midi',
     bpm: Math.round(midi.header.tempos[0]?.bpm ?? 120),
-    duration: Math.max(...notes.map((n) => n.time + n.duration)),
+    duration,
     notes,
     tracks,
     createdAt: Date.now(),
