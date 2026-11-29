@@ -1,6 +1,9 @@
 import { NavLink } from 'react-router-dom'
+import { skins, type SkinId } from '@/skins'
+import { useSettings } from '@/state/settings'
 import { AudioStatus } from './AudioStatus'
 import { MidiStatus } from './MidiStatus'
+import { Segmented } from './ui/Segmented'
 
 function PianoGlyph() {
   return (
@@ -17,8 +20,10 @@ function PianoGlyph() {
 }
 
 export function AppHeader() {
+  const skin = useSettings((s) => s.skin)
+  const setSkin = useSettings((s) => s.setSkin)
   return (
-    <header className="flex h-[52px] shrink-0 items-center gap-6 border-b border-line bg-surface-1 px-4">
+    <header className="flex h-[52px] shrink-0 items-center gap-6 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
       <div className="flex items-center gap-2">
         <PianoGlyph />
         <span className="font-ui text-[16px] font-semibold text-text">Tickle Ivories</span>
@@ -44,6 +49,12 @@ export function AppHeader() {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-2">
+        <Segmented
+          options={(Object.keys(skins) as SkinId[]).map((id) => ({ value: id, label: skins[id].name }))}
+          value={skin}
+          onChange={setSkin}
+          aria-label="皮肤"
+        />
         <MidiStatus />
         <AudioStatus />
       </div>

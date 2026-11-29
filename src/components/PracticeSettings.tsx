@@ -5,6 +5,7 @@ import type { PracticeSession } from '@/practice/session'
 import { assignHands, defaultHandConfig, type HandConfig } from '@/songs/hands'
 import type { Song } from '@/songs/types'
 import { resolveHandConfig, useSettings } from '@/state/settings'
+import { skins, type SkinId } from '@/skins'
 import { Button } from './ui/Button'
 import { Segmented } from './ui/Segmented'
 import { Select } from './ui/Select'
@@ -19,6 +20,8 @@ export function PracticeSettings({ song, session }: { song: Song; session: Pract
   const setHandConfig = useSettings((s) => s.setHandConfig)
   const showKeyHints = useSettings((s) => s.showKeyHints)
   const setShowKeyHints = useSettings((s) => s.setShowKeyHints)
+  const skin = useSettings((s) => s.skin)
+  const setSkin = useSettings((s) => s.setSkin)
   const cfg = useMemo(() => resolveHandConfig(song), [song, savedCfg])
   const trackModeAvailable = song.tracks.length >= 2
   const trackDefaults = useMemo(() => {
@@ -158,6 +161,20 @@ export function PracticeSettings({ song, session }: { song: Song; session: Pract
               <p className="mt-2 font-ui text-[12px] text-muted">这个音及更高的音归右手</p>
             </div>
           )}
+
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
+            <span className="font-ui text-[13px] text-text">皮肤</span>
+            <Segmented<SkinId>
+              size="sm"
+              aria-label="皮肤"
+              value={skin}
+              onChange={setSkin}
+              options={(Object.keys(skins) as SkinId[]).map((id) => ({
+                value: id,
+                label: skins[id].name,
+              }))}
+            />
+          </div>
 
           <label className="mt-4 flex cursor-pointer items-center gap-2 border-t border-line pt-4 font-ui text-[13px] text-text">
             <input

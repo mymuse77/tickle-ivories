@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { computeLayout, keyRect, type KeyboardLayout } from '@/lib/keyboardLayout'
+import { attachRangeWheel, type KeyRange } from '@/lib/keyRange'
 import { frameLoop } from '@/lib/frameLoop'
 import type { PlayedNotes } from '@/free/playedNotes'
 import { HighwayFx } from '@/practice/highwayFx'
@@ -21,11 +22,12 @@ interface Props {
   now: () => number // audio clock, seconds
   low: number
   high: number
+  onRangeChange?(r: KeyRange): void
   className?: string
 }
 
 export const PlayedStage = forwardRef<PlayedStageHandle, Props>(function PlayedStage(
-  { played, now, low, high, className = '' },
+  { played, now, low, high, onRangeChange, className = '' },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -64,6 +66,12 @@ export const PlayedStage = forwardRef<PlayedStageHandle, Props>(function PlayedS
   }, [])
 
   useEffect(() => {
+    if (!onRangeChange) return
+    const canvas = canvasRef.current!
+    return attachRangeWheel(canvas, () => ({ low, high }), onRangeChange)
+  }, [low, high, onRangeChange])
+
+  useEffect(() => {
     const canvas = canvasRef.current!
     const ctx = canvas.getContext('2d')!
     return frameLoop.subscribe((nowMs) => {
@@ -73,7 +81,9 @@ export const PlayedStage = forwardRef<PlayedStageHandle, Props>(function PlayedS
       const dt = lastNowRef.current ? Math.min(0.1, (nowMs - lastNowRef.current) / 1000) : 0
       lastNowRef.current = nowMs
       fxRef.current.step(dt)
-      if (!view.layout) view.layout = computeLayout(low, high, w)
+      if (!view.layout || view.layout.low !== low || view.layout.high !== high) {
+        view.layout = computeLayout(low, high, w)
+      }
       const layout = view.layout
 
       const t = now()
@@ -110,6 +120,8 @@ export const PlayedStage = forwardRef<PlayedStageHandle, Props>(function PlayedS
         notes: visible,
         columns: fxRef.current.columns,
         sparks: fxRef.current.sparks,
+        ripples: fxRef.current.ripples,
+        edges: [],
         waiting: false,
       })
     })

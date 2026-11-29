@@ -81,6 +81,7 @@ export class PracticeSession {
   private waitingFlag = false
   private finishedFlag = false
   private loopValue: { a: number; b: number } | null = null
+  private carry: { index: number; midi: number; deadline: number }[] = []
   private counts = { correct: 0, wrong: 0, missed: 0, combo: 0, maxCombo: 0 }
   private troubleMap = new Map<number, number>()
   private elapsedSec = 0
@@ -192,6 +193,7 @@ export class PracticeSession {
     this.lastWall = this.deps.now()
     this.waitingFlag = false
     this.pressed.clear()
+    this.carry.length = 0
     this.resetStatesAfter(target)
     this.pointCursors(target)
     this.finishedFlag = false
@@ -215,6 +217,7 @@ export class PracticeSession {
     const hi = Math.min(this.duration, Math.max(0, b))
     if (hi - lo < 0.5) return
     this.loopValue = { a: lo, b: hi }
+    this.carry.length = 0
     const t = this.clock.time
     if (t < lo || t >= hi) this.seek(lo)
     this.emit({ type: 'state' })
@@ -222,6 +225,7 @@ export class PracticeSession {
 
   clearLoop(): void {
     this.loopValue = null
+    this.carry.length = 0
     this.emit({ type: 'state' })
   }
 
@@ -261,6 +265,17 @@ export class PracticeSession {
         if (this.states[i] === NOTE_PENDING) {
           this.markMissed(i)
         }
+      }
+      if (this.carry.length) {
+        this.carry = this.carry.filter((c) => {
+          if (wall <= c.deadline) return true
+          this.counts.missed++
+          this.counts.combo = 0
+          this.addTrouble(c.midi)
+          this.emit({ type: 'miss', index: c.index })
+          this.emit({ type: 'stats' })
+          return false
+        })
       }
     }
 
@@ -303,6 +318,23 @@ export class PracticeSession {
   }
 
   private followNoteOn(midi: number, t: number): NoteOnResult {
+    const wall = this.deps.now()
+    let ci = -1
+    for (let k = 0; k < this.carry.length; k++) {
+      const c = this.carry[k]
+      if (c.midi === midi && wall <= c.deadline && (ci < 0 || c.deadline < this.carry[ci].deadline)) {
+        ci = k
+      }
+    }
+    if (ci >= 0) {
+      const [c] = this.carry.splice(ci, 1)
+      this.counts.correct++
+      this.bumpCombo(1)
+      this.emit({ type: 'hit', index: c.index })
+      this.emit({ type: 'stats' })
+      return { result: 'hit', index: c.index }
+    }
+
     const w = HIT_WINDOW * this.clock.rate
     let best = -1
     let bestDt = Infinity
@@ -392,12 +424,17 @@ export class PracticeSession {
   }
 
   private loopJump(loop: { a: number; b: number }): void {
+    // follow: pending notes carry their open hit window across the wrap
     if (this.modeValue === 'follow') {
+      const w = HIT_WINDOW * this.clock.rate
+      const t = this.clock.time
+      const wall = this.deps.now()
       const start = lowerBound(this.notes, loop.a, (n) => n.time)
       for (let i = start; i < this.notes.length && this.notes[i].time < loop.b; i++) {
-        if (this.states[i] === NOTE_PENDING) {
-          this.markMissed(i)
-        }
+        if (this.states[i] !== NOTE_PENDING) continue
+        const remain = (this.notes[i].time + w - t) / this.clock.rate
+        if (remain <= 0) this.markMissed(i)
+        else this.carry.push({ index: i, midi: this.notes[i].midi, deadline: wall + remain })
       }
     }
     this.resetStatesAfter(loop.a)
@@ -450,6 +487,7 @@ export class PracticeSession {
     this.autoCursor = this.missCursor = this.groupCursor = 0
     this.waitingFlag = false
     this.pressed.clear()
+    this.carry.length = 0
     this.finishedFlag = false
     this.zeroStats()
   }

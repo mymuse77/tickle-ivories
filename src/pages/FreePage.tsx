@@ -1,13 +1,16 @@
 import { Circle, Pause, Play, Square, Volume2 } from 'lucide-react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { audio } from '@/audio/engine'
 import { PianoKeyboard } from '@/components/PianoKeyboard'
 import { PlayedStage } from '@/components/PlayedStage'
+import { RangeBar } from '@/components/RangeBar'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { Slider } from '@/components/ui/Slider'
 import { useOctaveShift } from '@/instrument/computerKeyboard'
 import { formatDuration } from '@/lib/format'
+import type { KeyRange } from '@/lib/keyRange'
 import { midiToName } from '@/lib/pitch'
 import { useLibrary } from '@/songs/library'
 import { useFreePlay } from './useFreePlay'
@@ -22,10 +25,11 @@ export function FreePage() {
   const midiSongs = songs.filter((s) => s.kind === 'midi')
   const selectValue = songId && songs.some((s) => s.id === songId) ? songId : ''
   const nothingPlayed = f.recent.length === 0 && f.held.length === 0
+  const [range, setRange] = useState<KeyRange>({ low: 48, high: 84 })
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface-1 px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
         <div className="flex min-w-0 items-center gap-3">
           <span className="shrink-0 font-ui text-[13px] text-muted">伴奏</span>
           <Select
@@ -130,10 +134,12 @@ export function FreePage() {
           ref={f.stageRef}
           played={f.played}
           now={audioNow}
-          low={48}
-          high={84}
+          low={range.low}
+          high={range.high}
+          onRangeChange={setRange}
           className="h-full"
         />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-3.5 bg-[image:var(--stage-shadow)]" />
         <div className="pointer-events-none absolute left-6 top-6">
           {nothingPlayed ? (
             <p className="max-w-xl font-ui text-[14px] leading-relaxed text-muted">
@@ -166,7 +172,13 @@ export function FreePage() {
         )}
       </div>
 
-      <PianoKeyboard low={48} high={84} className="h-[clamp(180px,38vh,340px)] w-full shrink-0" />
+      <PianoKeyboard
+        low={range.low}
+        high={range.high}
+        onRangeChange={setRange}
+        className="h-[clamp(180px,38vh,340px)] w-full shrink-0"
+      />
+      <RangeBar range={range} onChange={setRange} />
     </div>
   )
 }

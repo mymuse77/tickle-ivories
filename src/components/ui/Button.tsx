@@ -34,10 +34,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   ref,
 ) {
   const cls = [
-    'inline-flex select-none items-center justify-center gap-1.5 rounded-control font-ui font-medium transition-all duration-150',
+    'ti-btn inline-flex select-none items-center justify-center gap-1.5 rounded-control font-ui font-medium transition-all duration-150',
     'disabled:pointer-events-none disabled:opacity-40',
     VARIANTS[variant],
-    iconOnly ? ICON_SIZES[size] : SIZES[size],
+    iconOnly ? `ti-icon ${ICON_SIZES[size]}` : SIZES[size],
     className,
   ].join(' ')
   return <button ref={ref} type={type} className={cls} {...rest} />

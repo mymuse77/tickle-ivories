@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
 import { computeLayout, keyAt, type KeyboardLayout } from '@/lib/keyboardLayout'
+import { attachRangeWheel, type KeyRange } from '@/lib/keyRange'
 import { frameLoop } from '@/lib/frameLoop'
 import { instrument } from '@/instrument/instrument'
 import { keyLights } from '@/instrument/keyLights'
@@ -14,10 +15,11 @@ const VELOCITY = 0.8
 interface Props {
   low: number
   high: number
+  onRangeChange?(r: KeyRange): void
   className?: string
 }
 
-export function PianoKeyboard({ low, high, className = '' }: Props) {
+export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rangeRef = useRef({ low, high })
@@ -41,6 +43,12 @@ export function PianoKeyboard({ low, high, className = '' }: Props) {
     ro.observe(wrap)
     return () => ro.disconnect()
   }, [])
+
+  useEffect(() => {
+    if (!onRangeChange) return
+    const canvas = canvasRef.current!
+    return attachRangeWheel(canvas, () => rangeRef.current, onRangeChange)
+  }, [onRangeChange])
 
   useEffect(() => {
     const canvas = canvasRef.current!

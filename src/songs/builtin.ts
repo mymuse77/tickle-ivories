@@ -33,12 +33,12 @@ export function parseMelody(src: string, bpm: number): ParsedMelody {
     const beats = beatsStr === undefined ? 1 : Number(beatsStr)
     if (body !== 'R') {
       for (const p of body.split('+')) {
-        notes.push({ midi: pitchToMidi(p), time: cursor, duration: beats * beat - NOTE_GAP })
+        notes.push({ midi: pitchToMidi(p), time: cursor * beat, duration: beats * beat - NOTE_GAP })
       }
     }
-    cursor += beats * beat
+    cursor += beats
   }
-  return { notes, end: cursor }
+  return { notes, end: cursor * beat }
 }
 
 function makeSong(id: string, title: string, bpm: number, rh: string, lh: string): Song {

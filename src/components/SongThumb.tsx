@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { assignHands } from '@/songs/hands'
 import type { Song } from '@/songs/types'
 import { readSkinColors } from '@/skins/colors'
+import { withAlpha } from '@/skins/color'
 import { resolveHandConfig, useSettings } from '@/state/settings'
 
 interface Props {
@@ -9,10 +10,11 @@ interface Props {
   width?: number // px; omit to fill the container's width
   height?: number
   barHeight?: number
+  glow?: boolean
   className?: string
 }
 
-export function SongThumb({ song, width, height = 40, barHeight = 2, className = '' }: Props) {
+export function SongThumb({ song, width, height = 40, barHeight = 2, glow = false, className = '' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const savedCfg = useSettings((s) => s.handConfig[song.id])
   const hands = useMemo(() => assignHands(song, resolveHandConfig(song)), [song, savedCfg])
@@ -52,10 +54,19 @@ export function SongThumb({ song, width, height = 40, barHeight = 2, className =
       const x = pad + (n.time / song.duration) * (w - pad * 2)
       const bw = Math.max(1, (n.duration / song.duration) * (w - pad * 2))
       const y = pad + (1 - (n.midi - min) / span) * (innerH - barHeight)
-      ctx.fillStyle = colors[hands[i]]
+      const c = colors[hands[i]]
+      if (glow) {
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.fillStyle = withAlpha(c, 0.22)
+        ctx.fillRect(x - 2, y - 2, bw + 4, barHeight + 4)
+        ctx.fillStyle = withAlpha(c, 0.08)
+        ctx.fillRect(x - 5, y - 5, bw + 10, barHeight + 10)
+        ctx.globalCompositeOperation = 'source-over'
+      }
+      ctx.fillStyle = c
       ctx.fillRect(x, y, bw, barHeight)
     }
-  }, [song, hands, w, height, barHeight])
+  }, [song, hands, w, height, barHeight, glow])
 
   return (
     <canvas

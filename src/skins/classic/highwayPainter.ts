@@ -7,7 +7,7 @@ const GROUND_BOTTOM = '#11141c'
 const WINDOW_MS = 900
 
 export function paintHighway(input: HighwayPaintInput): void {
-  const { ctx, width, height, layout, nowMs, colors, notes, columns, sparks, waiting } = input
+  const { ctx, width, height, layout, nowMs, colors, notes, columns, sparks, ripples, edges, waiting, loop } = input
 
   const ground = ctx.createLinearGradient(0, 0, 0, height)
   ground.addColorStop(0, GROUND_TOP)
@@ -24,6 +24,21 @@ export function paintHighway(input: HighwayPaintInput): void {
   ctx.fillStyle = stage
   ctx.fillRect(0, 0, width, height)
 
+  // vignette
+  const vw = width * 0.12
+  for (const side of [0, 1] as const) {
+    const g = side === 0 ? ctx.createLinearGradient(0, 0, vw, 0) : ctx.createLinearGradient(width, 0, width - vw, 0)
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.3)')
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(side === 0 ? 0 : width - vw, 0, vw, height)
+  }
+  const vTop = ctx.createLinearGradient(0, 0, 0, height * 0.18)
+  vTop.addColorStop(0, 'rgba(0, 0, 0, 0.35)')
+  vTop.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctx.fillStyle = vTop
+  ctx.fillRect(0, 0, width, height * 0.18)
+
   ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'
   for (const k of layout.keys) {
     if (k.black) ctx.fillRect(k.x, 0, k.w, height)
@@ -39,19 +54,26 @@ export function paintHighway(input: HighwayPaintInput): void {
     }
   }
 
-  if (columns.length) {
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    for (const c of columns) {
-      const strength = 0.5 * (1 - c.age) * (1 - c.age)
-      const g = ctx.createLinearGradient(0, height, 0, height * 0.45)
-      g.addColorStop(0, withAlpha(colors[c.hand], strength))
-      g.addColorStop(1, withAlpha(colors[c.hand], 0))
-      ctx.fillStyle = g
-      ctx.fillRect(c.x, height * 0.45, c.w, height * 0.55)
-    }
-    ctx.restore()
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  for (const c of columns) {
+    const strength = 0.5 * (1 - c.age) * (1 - c.age)
+    const g = ctx.createLinearGradient(0, height, 0, height * 0.45)
+    g.addColorStop(0, withAlpha(colors[c.hand], strength))
+    g.addColorStop(1, withAlpha(colors[c.hand], 0))
+    ctx.fillStyle = g
+    ctx.fillRect(c.x, height * 0.45, c.w, height * 0.55)
   }
+  // sustained light under held notes
+  for (const n of notes) {
+    if (!n.active) continue
+    const g = ctx.createLinearGradient(0, height, 0, height * 0.6)
+    g.addColorStop(0, withAlpha(colors[n.hand], 0.14))
+    g.addColorStop(1, withAlpha(colors[n.hand], 0))
+    ctx.fillStyle = g
+    ctx.fillRect(n.x, height * 0.6, n.w, height * 0.4)
+  }
+  ctx.restore()
 
   for (const n of notes) {
     const h = n.bottom - n.top
@@ -97,8 +119,45 @@ export function paintHighway(input: HighwayPaintInput): void {
     ctx.roundRect(n.x, n.top, n.w, h, r)
     ctx.fill()
 
+    // gloss: left edge line + darkened bottom
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)'
+    ctx.fillRect(n.x, n.top, 1, h)
+    const gloss = ctx.createLinearGradient(0, n.bottom - h * 0.3, 0, n.bottom)
+    gloss.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    gloss.addColorStop(1, 'rgba(0, 0, 0, 0.14)')
+    ctx.fillStyle = gloss
+    ctx.fillRect(n.x, n.bottom - h * 0.3, n.w, h * 0.3)
+
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'
     ctx.fillRect(n.x + r * 0.7, n.top, n.w - r * 1.4, 1)
+  }
+
+  if (loop) {
+    const { yA, yB } = loop
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
+    if (yB !== null) ctx.fillRect(0, 0, width, yB)
+    if (yA !== null) ctx.fillRect(0, yA, width, height - yA)
+    ctx.save()
+    ctx.strokeStyle = withAlpha(colors.text, 0.5)
+    ctx.lineWidth = 1
+    ctx.setLineDash([6, 6])
+    ctx.font = '10px sans-serif'
+    ctx.fillStyle = withAlpha(colors.text, 0.7)
+    if (yB !== null) {
+      ctx.beginPath()
+      ctx.moveTo(0, yB - 0.5)
+      ctx.lineTo(width, yB - 0.5)
+      ctx.stroke()
+      ctx.fillText('B', 4, yB - 4)
+    }
+    if (yA !== null) {
+      ctx.beginPath()
+      ctx.moveTo(0, yA - 0.5)
+      ctx.lineTo(width, yA - 0.5)
+      ctx.stroke()
+      ctx.fillText('A', 4, yA - 4)
+    }
+    ctx.restore()
   }
 
   const lineAlpha = waiting
@@ -112,9 +171,28 @@ export function paintHighway(input: HighwayPaintInput): void {
   ctx.fillStyle = withAlpha(colors.text, lineAlpha)
   ctx.fillRect(0, height - 2, width, 2)
 
-  if (sparks.length) {
+  // edge markers: 7 px triangles pointing outward
+  for (const e of edges) {
+    const x = e.side === 'left' ? 0 : width
+    const dir = e.side === 'left' ? 1 : -1
+    ctx.fillStyle = withAlpha(colors[e.hand], 0.8)
+    ctx.beginPath()
+    ctx.moveTo(x, e.y)
+    ctx.lineTo(x - dir * 7, e.y - 3.5)
+    ctx.lineTo(x - dir * 7, e.y + 3.5)
+    ctx.fill()
+  }
+
+  if (ripples.length || sparks.length) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
+    for (const rp of ripples) {
+      const hw = rp.w * (0.6 + 1.8 * rp.age)
+      ctx.fillStyle = withAlpha(colors[rp.hand], 0.5 * (1 - rp.age))
+      ctx.beginPath()
+      ctx.ellipse(rp.x, height - 2, Math.max(0.1, hw), 5, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
     for (const s of sparks) {
       ctx.fillStyle = withAlpha(mix(colors[s.hand], 'rgb(255, 255, 255)', 0.4), s.life)
       ctx.beginPath()

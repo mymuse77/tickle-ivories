@@ -54,6 +54,19 @@ export interface Spark {
   life: number // 1..0
 }
 
+export interface Ripple {
+  x: number
+  w: number
+  hand: Hand
+  age: number // 0..1
+}
+
+export interface EdgeMarker {
+  side: 'left' | 'right'
+  y: number
+  hand: Hand
+}
+
 export interface HighwayPaintInput {
   ctx: CanvasRenderingContext2D
   width: number
@@ -64,7 +77,10 @@ export interface HighwayPaintInput {
   notes: HighwayNote[]
   columns: LightColumn[]
   sparks: Spark[]
+  ripples: Ripple[]
+  edges: EdgeMarker[]
   waiting: boolean
+  loop?: { yA: number | null; yB: number | null }
 }
 
 export interface Skin {

@@ -4,7 +4,7 @@ import { instrument } from './instrument'
 export type MidiStatus = 'unsupported' | 'idle' | 'pending' | 'denied' | 'ready'
 
 export const useMidi = create<{ status: MidiStatus; inputs: string[] }>(() => ({
-  status: 'idle',
+  status: typeof navigator !== 'undefined' && !navigator.requestMIDIAccess ? 'unsupported' : 'idle',
   inputs: [],
 }))
 

@@ -12,9 +12,12 @@ export function AudioStatus() {
   const voice = useAudioVoice()
   const Icon = voice === 'off' ? VolumeX : voice === 'loading' ? Loader2 : voice === 'sampler' ? Piano : Music
   return (
-    <div className="flex h-7 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-2">
+    <div
+      className="flex h-7 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-2"
+      title={LABELS[voice]}
+    >
       <Icon size={13} className={`text-muted ${voice === 'loading' ? 'animate-spin' : ''}`} />
-      <span className="font-ui text-[12px] text-muted">{LABELS[voice]}</span>
+      <span className="hidden font-ui text-[12px] text-muted lg:inline">{LABELS[voice]}</span>
     </div>
   )
 }

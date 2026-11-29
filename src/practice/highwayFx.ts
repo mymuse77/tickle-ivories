@@ -1,7 +1,8 @@
-import type { LightColumn, Spark } from '@/skins/types'
+import type { LightColumn, Ripple, Spark } from '@/skins/types'
 import type { Hand } from '@/songs/hands'
 
 const COLUMN_LIFE = 0.45
+const RIPPLE_LIFE = 0.32
 const GRAVITY = 1400 // px/s^2
 
 interface Column {
@@ -26,9 +27,11 @@ export class HighwayFx {
   private t = 0
   private cols: Column[] = []
   private spks: SparkState[] = []
+  private rps: { x: number; w: number; hand: Hand; start: number }[] = []
 
   burst(x: number, w: number, hand: Hand, yLine: number): void {
     this.cols.push({ x, w, hand, start: this.t })
+    this.rps.push({ x: x + w / 2, w, hand, start: this.t })
     for (let i = 0; i < 10; i++) {
       this.spks.push({
         x: x + w / 2 + (Math.random() - 0.5) * w,
@@ -52,6 +55,7 @@ export class HighwayFx {
     }
     this.cols = this.cols.filter((c) => this.t - c.start < COLUMN_LIFE)
     this.spks = this.spks.filter((s) => this.t - s.start < s.dur)
+    this.rps = this.rps.filter((r) => this.t - r.start < RIPPLE_LIFE)
   }
 
   get columns(): LightColumn[] {
@@ -68,7 +72,11 @@ export class HighwayFx {
     }))
   }
 
+  get ripples(): Ripple[] {
+    return this.rps.map((r) => ({ x: r.x, w: r.w, hand: r.hand, age: (this.t - r.start) / RIPPLE_LIFE }))
+  }
+
   get active(): boolean {
-    return this.cols.length > 0 || this.spks.length > 0
+    return this.cols.length > 0 || this.spks.length > 0 || this.rps.length > 0
   }
 }

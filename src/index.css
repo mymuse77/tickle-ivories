@@ -21,8 +21,45 @@
   --c-felt: 90 24 32;
   --radius-control: 8px;
   --radius-panel: 12px;
+  --radius-thumb: 50%;
   --control-shadow: none;
+  --panel-shadow: none;
+  --text-shadow: none;
+  --chrome-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --stage-shadow: linear-gradient(rgb(0 0 0 / 0.4), transparent);
+  --page-light: radial-gradient(1200px 600px at 50% -200px, rgb(241 237 228 / 0.045), transparent);
+  --page-texture: linear-gradient(transparent, transparent);
   --font-ui: 'Figtree Variable', 'PingFang SC', 'HarmonyOS Sans SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+
+[data-skin='minecraft'] {
+  --c-bg: 27 27 31;
+  --c-surface-1: 43 43 48;
+  --c-surface-2: 58 58 64;
+  --c-surface-3: 74 74 82;
+  --c-line: 15 15 17;
+  --c-text: 242 242 242;
+  --c-muted: 184 184 184;
+  --c-faint: 143 143 143;
+  --c-primary: 61 122 34;
+  --c-primary-ink: 255 255 255;
+  --c-rh: 252 217 74;
+  --c-lh: 90 176 255;
+  --c-ok: 63 224 122;
+  --c-bad: 255 68 51;
+  --c-felt: 232 100 26;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --radius-thumb: 0px;
+  --control-shadow: inset 2px 2px 0 rgb(255 255 255 / 0.22), inset -2px -2px 0 rgb(0 0 0 / 0.45);
+  --panel-shadow: inset 2px 2px 0 rgb(255 255 255 / 0.08), inset -2px -2px 0 rgb(0 0 0 / 0.4);
+  --text-shadow: 1px 1px 0 rgb(0 0 0 / 0.6);
+  --chrome-highlight: inset 0 0 0 rgb(0 0 0 / 0);
+  --stage-shadow: none;
+  --page-light: linear-gradient(transparent, transparent);
+  /* TODO: Chinese text falls back to the system font in this skin; no open-source pixel CJK font is available on npm yet (candidate: Fusion Pixel Font). */
+  --font-ui: 'Pixelify Sans Variable', 'PingFang SC', 'HarmonyOS Sans SC',
     'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
 }
 
@@ -34,9 +71,16 @@
 
 body {
   font-family: var(--font-ui);
-  background: rgb(var(--c-bg));
+  background-color: rgb(var(--c-bg));
+  background-image: var(--page-light), var(--page-texture);
   color: rgb(var(--c-text));
   font-size: 14px;
+  text-shadow: var(--text-shadow);
+}
+
+[data-skin='minecraft'] body {
+  background-size: auto, 64px;
+  image-rendering: pixelated;
 }
 
 ::selection {
@@ -74,7 +118,22 @@ body {
   }
 }
 
+@media (pointer: coarse) {
+  .ti-btn,
+  [role='radio'],
+  select {
+    min-height: 36px;
+  }
+  .ti-icon {
+    min-width: 36px;
+  }
+}
+
 @layer components {
+  .rounded-panel {
+    box-shadow: var(--panel-shadow);
+  }
+
   .ti-slider {
     -webkit-appearance: none;
     appearance: none;
@@ -94,7 +153,7 @@ body {
     height: 14px;
     margin-top: -5px;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-thumb);
     background: rgb(var(--c-primary));
     box-shadow: var(--control-shadow);
     transition: transform 150ms;
@@ -111,7 +170,7 @@ body {
     width: 14px;
     height: 14px;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-thumb);
     background: rgb(var(--c-primary));
     box-shadow: var(--control-shadow);
     transition: transform 150ms;

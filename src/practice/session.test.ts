@@ -315,6 +315,57 @@ describe('loop', () => {
     expect(session.finished).toBe(false)
   })
 
+  it('follow: a note pending at the wrap carries its window and misses when it closes', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 2.95 }], 'follow', 5)
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 2.3) // wrap at wall ~2.0, carry deadline ~2.13
+    expect(session.stats.missed).toBe(1)
+    expect(session.states[0]).toBe(NOTE_PENDING)
+    run(session, now, 4.3) // second pass wraps at ~4.0, carry expires ~4.13
+    expect(session.stats.missed).toBe(2)
+    expect(session.finished).toBe(false)
+  })
+
+  it('follow: a carried note can still be hit after the wrap', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 2.95 }], 'follow', 5)
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 2.09) // just after the wrap, before the ~2.13 deadline
+    session.noteOn(60)
+    expect(session.stats.correct).toBe(1)
+    expect(session.stats.missed).toBe(0)
+    expect(session.states[0]).toBe(NOTE_PENDING)
+  })
+
+  it('follow: a note hit during the pass is not carried', () => {
+    const { session, now } = makeSession(
+      [{ midi: 60, time: 2 }, { midi: 62, time: 2.95 }],
+      'follow',
+      5,
+    )
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 1.05) // t ~2.05
+    session.noteOn(60)
+    run(session, now, 2.05) // just after the wrap
+    expect(session.stats.correct).toBe(1)
+    expect(session.stats.missed).toBe(0)
+    run(session, now, 2.25) // the pending 62 carry expires
+    expect(session.stats.missed).toBe(1)
+    expect(session.stats.correct).toBe(1)
+  })
+
+  it('follow: seek clears the carry', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 2.95 }], 'follow', 5)
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 2.05) // wrap happened, carry pending until ~2.13
+    session.seek(1)
+    run(session, now, 2.4)
+    expect(session.stats.missed).toBe(0)
+  })
+
   it('listen: notes inside are scheduled once per pass', () => {
     const { session, now, calls } = makeSession(
       [{ midi: 60, time: 1 }, { midi: 62, time: 2 }],

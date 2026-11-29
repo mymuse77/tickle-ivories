@@ -184,7 +184,7 @@ export function LibraryPage() {
         <>
           {banner && (
             <div className="mt-5 grid gap-5 rounded-panel border border-line bg-surface-1 p-5 min-[720px]:grid-cols-[minmax(0,1fr)_280px]">
-              <SongThumb song={banner} height={88} barHeight={3} className="self-center" />
+              <SongThumb song={banner} height={88} barHeight={3} glow className="self-center" />
               <div className="flex flex-col justify-center">
                 <div className="font-ui text-[13px] text-muted">默认曲目</div>
                 <div className="mt-1 truncate font-ui text-[20px] font-semibold text-text">
@@ -216,8 +216,8 @@ export function LibraryPage() {
           </div>
 
           <section
-            className={`mt-8 rounded-panel transition-shadow duration-150 ${
-              dragging ? 'outline-dashed outline outline-2 outline-primary outline-offset-4' : ''
+            className={`mt-8 transition-shadow duration-150 ${
+              dragging ? 'rounded-panel outline-dashed outline outline-2 outline-primary outline-offset-4' : ''
             }`}
           >
             <div className="flex items-center justify-between">

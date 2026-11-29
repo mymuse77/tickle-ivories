@@ -58,6 +58,9 @@ export function usePracticeSession(song: Song) {
   const [ui, setUi] = useState<PracticeUi>(() => snap(session))
 
   useEffect(() => {
+    if (import.meta.env.DEV) {
+      ;(window as unknown as { __tiSession?: PracticeSession }).__tiSession = session
+    }
     const autoLights = createAutoLights(session)
 
     const toggle = async () => {
@@ -118,6 +121,9 @@ export function usePracticeSession(song: Song) {
       autoLights.clear()
       keyLights.clear()
       session.dispose()
+      if (import.meta.env.DEV) {
+        delete (window as unknown as { __tiSession?: PracticeSession }).__tiSession
+      }
     }
   }, [session])
 

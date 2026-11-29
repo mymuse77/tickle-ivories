@@ -7,6 +7,7 @@ import { FreePage } from '@/pages/FreePage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { PracticePage } from '@/pages/PracticePage'
 import { useLibrary } from '@/songs/library'
+import { tileDataUrl } from '@/skins/minecraft/textures'
 import { useSettings } from '@/state/settings'
 
 function AppLayout() {
@@ -23,7 +24,10 @@ function AppLayout() {
 export default function App() {
   const skin = useSettings((s) => s.skin)
   useEffect(() => {
-    document.documentElement.dataset.skin = skin
+    const el = document.documentElement
+    el.dataset.skin = skin
+    if (skin === 'minecraft') el.style.setProperty('--page-texture', tileDataUrl('deepslate'))
+    else el.style.removeProperty('--page-texture')
   }, [skin])
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export default function App() {
   }, [])
 
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<LibraryPage />} />

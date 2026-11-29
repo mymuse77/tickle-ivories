@@ -22,7 +22,9 @@ export function ResultPanel({ song, stats, elapsed, trouble, showMissed, onResta
         <p className="mt-0.5 font-ui text-[13px] text-muted">{song.title}</p>
 
         <div className="mt-5 flex items-baseline gap-2">
-          <span className="tnum font-ui text-[56px] font-semibold leading-none text-text">
+          <span
+            className={`tnum font-ui text-[56px] font-semibold leading-none ${stats.accuracy >= 0.9 ? 'text-ok' : 'text-text'}`}
+          >
             {Math.round(stats.accuracy * 100)}%
           </span>
           <span className="font-ui text-[13px] text-muted">准确率</span>

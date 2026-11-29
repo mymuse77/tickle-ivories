@@ -1,4 +1,5 @@
 import '@fontsource-variable/figtree'
+import '@fontsource-variable/pixelify-sans'
 import './index.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
