@@ -4,26 +4,37 @@ import { attachComputerKeyboard } from '@/instrument/computerKeyboard'
 import { instrument } from '@/instrument/instrument'
 import { keyLights } from '@/instrument/keyLights'
 import { frameLoop } from '@/lib/frameLoop'
-import { PracticeSession, type PracticeMode } from '@/practice/session'
+import {
+  PracticeSession,
+  type PracticeMode,
+  type SessionStats,
+} from '@/practice/session'
 import { assignHands, defaultHandConfig } from '@/songs/hands'
 import type { Song } from '@/songs/types'
+import { useSettings } from '@/state/settings'
 
 export interface PracticeUi {
   mode: PracticeMode
   playing: boolean
+  waiting: boolean
   finished: boolean
   time: number
   duration: number
   rate: number
+  stats: SessionStats
+  elapsed: number
 }
 
 const snap = (s: PracticeSession): PracticeUi => ({
   mode: s.mode,
   playing: s.playing,
+  waiting: s.waiting,
   finished: s.finished,
   time: s.time,
   duration: s.duration,
   rate: s.rate,
+  stats: s.stats,
+  elapsed: s.elapsed,
 })
 
 function isFormTarget(target: EventTarget | null): boolean {
@@ -34,18 +45,17 @@ function isFormTarget(target: EventTarget | null): boolean {
 }
 
 export function usePracticeSession(song: Song) {
-  const [session] = useState(
-    () =>
-      new PracticeSession(song, assignHands(song, defaultHandConfig(song)), {
-        now: () => audio.now(),
-        playNote: (midi, dur, at, vel) => audio.playNote(midi, dur, at, vel),
-        stopSound: () => audio.releaseAll(),
-      }),
-  )
+  const [session] = useState(() => {
+    const s = new PracticeSession(song, assignHands(song, defaultHandConfig(song)), {
+      now: () => audio.now(),
+      playNote: (midi, dur, at, vel) => audio.playNote(midi, dur, at, vel),
+      stopSound: () => audio.releaseAll(),
+    })
+    s.setMode(useSettings.getState().practiceMode)
+    return s
+  })
   const [ui, setUi] = useState<PracticeUi>(() => snap(session))
   const litRef = useRef(new Set<number>())
-  const sessionRef = useRef(session)
-  sessionRef.current = session
 
   useEffect(() => {
     const notes = session.notes
@@ -86,8 +96,8 @@ export function usePracticeSession(song: Song) {
     }
 
     const unsubscribeSession = session.on((e) => {
-      if (e.type === 'state' || e.type === 'seek') {
-        if (e.type === 'seek' || !session.playing || session.mode !== 'listen') clearLit()
+      if (e.type === 'seek' || e.type === 'state' || e.type === 'stats') {
+        if (e.type === 'seek' || session.mode !== 'listen') clearLit()
         setUi(snap(session))
       }
     })
@@ -101,8 +111,15 @@ export function usePracticeSession(song: Song) {
     const detachKeyboard = attachComputerKeyboard()
     const unsubscribeInstrument = instrument.subscribe((e) => {
       if (e.type === 'on') {
-        session.noteOn(e.midi)
-        keyLights.hold(e.midi, 'user', e.midi >= 60 ? 'rh' : 'lh')
+        const r = session.noteOn(e.midi)
+        if (r.result === 'hit') {
+          keyLights.hold(e.midi, 'user', session.hands[r.index])
+        } else if (r.result === 'wrong') {
+          keyLights.hold(e.midi, 'user', 'bad')
+          keyLights.flash(e.midi, 'bad')
+        } else {
+          keyLights.hold(e.midi, 'user', e.midi >= 60 ? 'rh' : 'lh')
+        }
       } else {
         keyLights.unhold(e.midi, 'user')
       }

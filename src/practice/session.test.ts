@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { Song, SongNote } from '@/songs/types'
-import { LEAD_IN, PracticeSession } from './session'
+import { LEAD_IN, NOTE_MISSED, NOTE_PENDING, PracticeSession } from './session'
 
-function makeSong(times: number[], noteDuration = 0.4, songDuration?: number): Song {
-  const notes: SongNote[] = times.map((time, i) => ({
-    midi: 60 + i,
-    time,
-    duration: noteDuration,
-    velocity: 0.8,
-    track: 0,
-  }))
+interface NoteSpec {
+  midi: number
+  time: number
+  duration?: number
+}
+
+function makeSong(specs: NoteSpec[], songDuration?: number): Song {
+  const notes: SongNote[] = specs
+    .map((s, i) => ({
+      midi: s.midi,
+      time: s.time,
+      duration: s.duration ?? 0.4,
+      velocity: 0.8,
+      track: i % 2,
+    }))
+    .sort((a, b) => a.time - b.time || a.midi - b.midi)
   return {
     id: 'test', title: 'test', source: 'builtin', kind: 'midi', bpm: 120,
-    duration: songDuration ?? Math.max(...times) + noteDuration,
+    duration: songDuration ?? Math.max(...specs.map((s) => s.time)) + (specs[0]?.duration ?? 0.4),
     notes, tracks: [{ name: 't', noteCount: notes.length, avgPitch: 62 }], createdAt: 0,
   }
 }
@@ -27,28 +35,38 @@ interface Call {
 function makeDeps() {
   const now = { t: 0 }
   const calls: Call[] = []
-  let stops = 0
   const deps = {
     now: () => now.t,
     playNote: (midi: number, dur: number, at: number, vel: number) => calls.push({ midi, dur, at, vel }),
-    stopSound: () => stops++,
+    stopSound: () => {},
   }
-  return { now, calls, deps, stops: () => stops }
+  return { now, calls, deps }
 }
 
 const FRAME = 0.02
 
-function run(session: PracticeSession, now: { t: number }, untilWall: number) {
+function run(session: PracticeSession, now: { t: number }, untilWall: number, step = FRAME) {
   while (now.t < untilWall) {
-    now.t += FRAME
+    now.t += step
     session.update()
   }
 }
 
-describe('PracticeSession autoplay', () => {
+function makeSession(specs: NoteSpec[], mode: 'wait' | 'follow' | 'listen', duration?: number) {
+  const { now, calls, deps } = makeDeps()
+  const song = makeSong(specs, duration)
+  const session = new PracticeSession(song, song.notes.map(() => 'rh'), deps)
+  session.setMode(mode)
+  return { session, now, calls }
+}
+
+describe('autoplay', () => {
   it('listen mode schedules every note exactly once at the right wall time (rate 1)', () => {
-    const { now, calls, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0, 1, 2], 0.4, 3), ['rh', 'rh', 'rh'], deps)
+    const { session, now, calls } = makeSession(
+      [{ midi: 60, time: 0 }, { midi: 61, time: 1 }, { midi: 62, time: 2 }],
+      'listen',
+      3,
+    )
     session.play()
     run(session, now, 5)
     expect(calls).toHaveLength(3)
@@ -60,8 +78,11 @@ describe('PracticeSession autoplay', () => {
   })
 
   it('schedules at the right wall time at rate 0.5 with halved durations', () => {
-    const { now, calls, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0, 1, 2], 0.4, 3), ['rh', 'rh', 'rh'], deps)
+    const { session, now, calls } = makeSession(
+      [{ midi: 60, time: 0 }, { midi: 61, time: 1 }, { midi: 62, time: 2 }],
+      'listen',
+      3,
+    )
     session.setRate(0.5)
     session.play()
     run(session, now, 12)
@@ -73,29 +94,32 @@ describe('PracticeSession autoplay', () => {
   })
 
   it('follow mode schedules nothing', () => {
-    const { now, calls, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0, 1, 2], 0.4, 3), ['rh', 'rh', 'rh'], deps)
-    session.setMode('follow')
+    const { session, now, calls } = makeSession(
+      [{ midi: 60, time: 0 }, { midi: 61, time: 1 }],
+      'follow',
+      3,
+    )
     session.play()
     run(session, now, 6)
     expect(calls).toHaveLength(0)
   })
 
   it('seeking back re-schedules notes', () => {
-    const { now, calls, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0, 1, 2], 0.4, 3), ['rh', 'rh', 'rh'], deps)
+    const { session, now, calls } = makeSession(
+      [{ midi: 60, time: 0 }, { midi: 61, time: 1 }, { midi: 62, time: 2 }],
+      'listen',
+      3,
+    )
     session.play()
     run(session, now, 4)
     expect(calls).toHaveLength(3)
     session.seek(0)
     run(session, now, 6)
-    expect(calls.length).toBeGreaterThan(3)
     expect(calls.slice(3).map((c) => c.midi)).toEqual([60, 61, 62])
   })
 
   it('stall guard: a 2 s gap between updates advances song time by < 0.3 s', () => {
-    const { now, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0, 1, 2], 0.4, 3), ['rh', 'rh', 'rh'], deps)
+    const { session, now } = makeSession([{ midi: 60, time: 0 }], 'listen', 3)
     session.play()
     run(session, now, 2)
     const before = session.time
@@ -104,19 +128,240 @@ describe('PracticeSession autoplay', () => {
     expect(session.time - before).toBeLessThan(0.3)
   })
 
-  it('finishes after duration + 0.6', () => {
-    const { now, deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0], 0.4, 1), ['rh'], deps)
-    session.play()
-    run(session, now, LEAD_IN + 1 + 0.6 + 0.5)
-    expect(session.finished).toBe(true)
-    expect(session.playing).toBe(false)
-  })
-
   it('starts paused at -LEAD_IN', () => {
-    const { deps } = makeDeps()
-    const session = new PracticeSession(makeSong([0], 0.4, 1), ['rh'], deps)
+    const { session } = makeSession([{ midi: 60, time: 0 }], 'listen', 3)
     expect(session.time).toBe(-LEAD_IN)
     expect(session.playing).toBe(false)
+  })
+})
+
+describe('follow judging', () => {
+  it('a press inside the window hits', () => {
+    const { session } = makeSession([{ midi: 60, time: 1 }], 'follow', 3)
+    session.seek(1.1)
+    session.play()
+    expect(session.noteOn(60)).toEqual({ result: 'hit', index: 0 })
+    expect(session.stats.correct).toBe(1)
+    expect(session.stats.combo).toBe(1)
+  })
+
+  it('a wrong pitch counts wrong, the note later misses, trouble accumulates', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'follow', 3)
+    session.seek(1)
+    session.play()
+    expect(session.noteOn(65).result).toBe('wrong')
+    expect(session.stats.wrong).toBe(1)
+    expect(session.states[0]).toBe(NOTE_PENDING)
+    run(session, now, 3) // t passes 1.18
+    expect(session.states[0]).toBe(NOTE_MISSED)
+    expect(session.stats.missed).toBe(1)
+    expect(session.stats.accuracy).toBe(0)
+    expect(session.stats.combo).toBe(0)
+    expect(session.trouble()).toEqual([{ midi: 60, count: 2 }])
+  })
+
+  it('the window scales with rate', () => {
+    const a = makeSession([{ midi: 60, time: 1 }], 'follow', 5)
+    a.session.setRate(0.5)
+    a.session.seek(1.08)
+    a.session.play()
+    expect(a.session.noteOn(60).result).toBe('hit')
+
+    const b = makeSession([{ midi: 60, time: 1 }], 'follow', 5)
+    b.session.setRate(0.5)
+    b.session.seek(1.12)
+    b.session.play()
+    expect(b.session.noteOn(60).result).toBe('wrong')
+
+    const c = makeSession([{ midi: 60, time: 1 }], 'follow', 5)
+    c.session.setRate(1.5)
+    c.session.seek(1.25)
+    c.session.play()
+    expect(c.session.noteOn(60).result).toBe('hit')
+  })
+
+  it('picks the nearest same-pitch pending note', () => {
+    const { session } = makeSession([{ midi: 60, time: 1 }, { midi: 60, time: 1.2 }], 'follow', 3)
+    session.seek(1.05)
+    session.play()
+    expect(session.noteOn(60)).toEqual({ result: 'hit', index: 0 })
+    session.seek(1.15)
+    expect(session.noteOn(60)).toEqual({ result: 'hit', index: 1 })
+  })
+})
+
+describe('wait judging', () => {
+  it('freezes exactly at group time until the right press', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'wait', 3)
+    session.play()
+    run(session, now, 3)
+    expect(session.waiting).toBe(true)
+    expect(session.playing).toBe(true)
+    for (let i = 0; i < 5; i++) {
+      now.t += FRAME
+      session.update()
+      expect(session.time).toBe(1)
+    }
+    expect(session.noteOn(90).result).toBe('wrong')
+    expect(session.stats.wrong).toBe(1)
+    expect(session.waiting).toBe(true)
+    expect(session.noteOn(60).result).toBe('hit')
+    expect(session.waiting).toBe(false)
+    run(session, now, 3.3)
+    expect(session.time).toBeGreaterThan(1)
+  })
+
+  it('chord of 3 keeps progress across a wrong press', () => {
+    const { session, now } = makeSession(
+      [{ midi: 60, time: 1 }, { midi: 64, time: 1 }, { midi: 67, time: 1 }],
+      'wait',
+      3,
+    )
+    session.play()
+    run(session, now, 3)
+    expect(session.waiting).toBe(true)
+    session.noteOn(60)
+    session.noteOn(64)
+    expect(session.noteOn(90).result).toBe('wrong')
+    expect(session.waiting).toBe(true)
+    session.noteOn(67)
+    expect(session.waiting).toBe(false)
+    expect(session.stats.correct).toBe(3)
+    expect(session.stats.wrong).toBe(1)
+  })
+
+  it('an early correct press inside the early window skips the wait', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'wait', 4)
+    session.seek(0.8) // 0.2 s before the group, inside 0.25 window
+    session.play()
+    expect(session.noteOn(60).result).toBe('hit')
+    run(session, now, 2)
+    expect(session.waiting).toBe(false)
+    expect(session.time).toBeGreaterThan(1)
+  })
+
+  it('a press 1 s before the group is none with no penalty, then it waits', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'wait', 4)
+    session.seek(0)
+    session.play()
+    expect(session.noteOn(60).result).toBe('none')
+    expect(session.stats.correct).toBe(0)
+    expect(session.stats.wrong).toBe(0)
+    run(session, now, 2.6)
+    expect(session.waiting).toBe(true)
+  })
+
+  it('early window scales with rate (0.125 song seconds at 0.5x)', () => {
+    const { session } = makeSession([{ midi: 60, time: 1 }], 'wait', 4)
+    session.setRate(0.5)
+    session.seek(0.87)
+    session.play()
+    expect(session.noteOn(60).result).toBe('none')
+    session.seek(0.88)
+    expect(session.noteOn(60).result).toBe('hit')
+  })
+
+  it('seek back re-arms earlier groups', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }, { midi: 62, time: 2 }], 'wait', 4)
+    session.play()
+    run(session, now, 3) // freezes at group 1 (t=1)
+    expect(session.waiting).toBe(true)
+    session.noteOn(60) // completes group 1, clock resumes
+    run(session, now, 4.2) // freezes at group 2 (t=2)
+    expect(session.waiting).toBe(true)
+    expect(session.time).toBe(2)
+    session.seek(0)
+    run(session, now, 5.3) // clock restarts at t=0, freezes again at group 1
+    expect(session.waiting).toBe(true)
+    expect(session.time).toBe(1)
+  })
+
+  it('cannot finish while waiting; finishes after the last group', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'wait', 1.4)
+    session.play()
+    run(session, now, 10)
+    expect(session.waiting).toBe(true)
+    expect(session.finished).toBe(false)
+    session.noteOn(60)
+    run(session, now, 12)
+    expect(session.finished).toBe(true)
+  })
+})
+
+describe('loop', () => {
+  it('rejects ranges shorter than 0.5 and seeks to a when outside', () => {
+    const { session } = makeSession([{ midi: 60, time: 1 }], 'follow', 5)
+    session.setLoop(2, 2.4)
+    expect(session.loop).toBeNull()
+    session.setLoop(2, 4)
+    expect(session.loop).toEqual({ a: 2, b: 4 })
+    expect(session.time).toBe(2)
+  })
+
+  it('follow: misses count each pass, notes reset, never finishes', () => {
+    const { session, now } = makeSession(
+      [{ midi: 60, time: 1 }, { midi: 62, time: 1.5 }, { midi: 64, time: 2 }],
+      'follow',
+      5,
+    )
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 2.05) // first pass reaches b at wall ~2
+    expect(session.time).toBeLessThan(3)
+    expect(session.stats.missed).toBe(3)
+    for (const s of session.states) expect(s).toBe(NOTE_PENDING)
+    run(session, now, 4.05) // second pass
+    expect(session.stats.missed).toBe(6)
+    expect(session.finished).toBe(false)
+  })
+
+  it('listen: notes inside are scheduled once per pass', () => {
+    const { session, now, calls } = makeSession(
+      [{ midi: 60, time: 1 }, { midi: 62, time: 2 }],
+      'listen',
+      5,
+    )
+    session.setLoop(1, 3)
+    session.play()
+    run(session, now, 3.9) // two passes of [1,3) → each note scheduled twice
+    expect(calls.length).toBe(4)
+    expect(session.finished).toBe(false)
+  })
+})
+
+describe('stats lifecycle', () => {
+  it('restart and setMode zero stats and elapsed', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'follow', 3)
+    session.seek(1.1)
+    session.play()
+    session.noteOn(60)
+    session.noteOn(90)
+    run(session, now, 0.3)
+    expect(session.stats.correct).toBe(1)
+    expect(session.stats.wrong).toBe(1)
+    expect(session.elapsed).toBeGreaterThan(0)
+    session.restart()
+    expect(session.stats).toMatchObject({ correct: 0, wrong: 0, missed: 0, combo: 0, accuracy: 1 })
+    expect(session.elapsed).toBe(0)
+    session.setMode('wait')
+    expect(session.stats.correct).toBe(0)
+    expect(session.trouble()).toEqual([])
+  })
+
+  it('elapsed includes waiting time', () => {
+    const { session, now } = makeSession([{ midi: 60, time: 1 }], 'wait', 3)
+    session.play()
+    run(session, now, 2.5) // freezes at t=1 (wall 2.5)
+    const before = session.elapsed
+    run(session, now, 3.5) // 1 s of real waiting
+    expect(session.elapsed - before).toBeGreaterThan(0.5)
+  })
+
+  it('blames the nearest pending pitch', () => {
+    const { session } = makeSession([{ midi: 60, time: 1 }, { midi: 61, time: 1 }], 'follow', 3)
+    session.seek(1)
+    session.play()
+    session.noteOn(63)
+    expect(session.trouble()).toEqual([{ midi: 61, count: 1 }])
   })
 })

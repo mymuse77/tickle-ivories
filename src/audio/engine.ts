@@ -9,12 +9,13 @@ export const useAudioVoice: () => AudioVoice = () => useVoiceStore((s) => s.voic
 const setVoice = (voice: AudioVoice) => useVoiceStore.setState({ voice })
 
 // Salamander Grand: every minor third A0..C8 (30 files, 's' = sharp in names)
-const SAMPLE_URLS: Record<string, string> = { A0: 'A0.mp3', C8: 'C8.mp3' }
+// .sample instead of .mp3: download managers (e.g. IDM) hijack requests to media extensions and return an empty 204
+const SAMPLE_URLS: Record<string, string> = { A0: 'A0.sample', C8: 'C8.sample' }
 for (let o = 1; o <= 7; o++) {
-  SAMPLE_URLS[`C${o}`] = `C${o}.mp3`
-  SAMPLE_URLS[`D#${o}`] = `Ds${o}.mp3`
-  SAMPLE_URLS[`F#${o}`] = `Fs${o}.mp3`
-  SAMPLE_URLS[`A${o}`] = `A${o}.mp3`
+  SAMPLE_URLS[`C${o}`] = `C${o}.sample`
+  SAMPLE_URLS[`D#${o}`] = `Ds${o}.sample`
+  SAMPLE_URLS[`F#${o}`] = `Fs${o}.sample`
+  SAMPLE_URLS[`A${o}`] = `A${o}.sample`
 }
 
 const SAMPLE_TIMEOUT_MS = 12_000

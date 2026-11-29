@@ -113,7 +113,7 @@ export function NoteHighway({ session, low, high, className = '' }: Props) {
         notes: visible,
         columns: fxRef.current.columns,
         sparks: fxRef.current.sparks,
-        waiting: session.mode === 'wait',
+        waiting: session.waiting,
       })
     })
   }, [session, low, high, maxDur])

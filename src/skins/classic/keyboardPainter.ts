@@ -87,6 +87,17 @@ export function paintKeyboard(input: KeyboardPaintInput): void {
       wash(k.x, w, keyTop, keyH, fc, 0.3 * state.flash, 0.6 * state.flash)
       if (!state.down) lit.push({ x: k.x, w, color: fc, strength: state.flash })
     }
+    const litColor = state.down && light ? light : state.flash > 0 && state.flashColor ? colors[state.flashColor] : null
+    if (litColor) {
+      const s = state.down ? 1 : state.flash
+      ctx.globalCompositeOperation = 'lighter'
+      const gg = ctx.createLinearGradient(0, keyTop, 0, keyTop + keyH * 0.35)
+      gg.addColorStop(0, alpha(litColor, 0.35 * s))
+      gg.addColorStop(1, alpha(litColor, 0))
+      ctx.fillStyle = gg
+      ctx.fillRect(k.x, keyTop, w, keyH * 0.35)
+      ctx.globalCompositeOperation = 'source-over'
+    }
     ctx.restore()
   }
 
@@ -120,21 +131,22 @@ export function paintKeyboard(input: KeyboardPaintInput): void {
       if (!state.down) lit.push({ x: k.x, w: k.w, color: fc, strength: state.flash })
     }
     if (state.down && light) lit.push({ x: k.x, w: k.w, color: light, strength: 1 })
+    const litColor = state.down && light ? light : state.flash > 0 && state.flashColor ? colors[state.flashColor] : null
+    if (litColor) {
+      const s = state.down ? 1 : state.flash
+      ctx.globalCompositeOperation = 'lighter'
+      const gg = ctx.createLinearGradient(0, keyTop, 0, keyTop + blackH * 0.35)
+      gg.addColorStop(0, alpha(litColor, 0.35 * s))
+      gg.addColorStop(1, alpha(litColor, 0))
+      ctx.fillStyle = gg
+      ctx.fillRect(k.x, keyTop, k.w, blackH * 0.35)
+      ctx.globalCompositeOperation = 'source-over'
+    }
   }
 
-  if (lit.length) {
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    for (const l of lit) {
-      const r = 2.2 * l.w
-      const cx = l.x + l.w / 2
-      const g = ctx.createRadialGradient(cx, keyTop, 0, cx, keyTop, r)
-      g.addColorStop(0, alpha(l.color, 0.45 * l.strength))
-      g.addColorStop(1, alpha(l.color, 0))
-      ctx.fillStyle = g
-      ctx.fillRect(cx - r, 0, r * 2, keyTop + r)
-    }
-    ctx.restore()
+  for (const l of lit) {
+    ctx.fillStyle = alpha(l.color, l.strength)
+    ctx.fillRect(l.x, 0, l.w, FELT_H - 1)
   }
 
   const showLabel = layout.whiteW >= 13
