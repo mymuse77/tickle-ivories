@@ -9,9 +9,9 @@ import {
   type PracticeMode,
   type SessionStats,
 } from '@/practice/session'
-import { assignHands, defaultHandConfig } from '@/songs/hands'
+import { assignHands } from '@/songs/hands'
 import type { Song } from '@/songs/types'
-import { useSettings } from '@/state/settings'
+import { resolveHandConfig, useSettings } from '@/state/settings'
 
 export interface PracticeUi {
   mode: PracticeMode
@@ -46,7 +46,7 @@ function isFormTarget(target: EventTarget | null): boolean {
 
 export function usePracticeSession(song: Song) {
   const [session] = useState(() => {
-    const s = new PracticeSession(song, assignHands(song, defaultHandConfig(song)), {
+    const s = new PracticeSession(song, assignHands(song, resolveHandConfig(song)), {
       now: () => audio.now(),
       playNote: (midi, dur, at, vel) => audio.playNote(midi, dur, at, vel),
       stopSound: () => audio.releaseAll(),

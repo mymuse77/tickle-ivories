@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 interface SegmentedProps<T extends string> {
   value: T
   onChange(value: T): void
-  options: { value: T; label: ReactNode }[]
+  options: { value: T; label: ReactNode; disabled?: boolean }[]
   size?: 'sm' | 'md'
   'aria-label'?: string
   className?: string
@@ -31,9 +31,11 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={[
               'rounded-[calc(var(--radius-control)-3px)] px-3 font-ui font-medium transition-all duration-150',
+              'disabled:pointer-events-none disabled:opacity-40',
               size === 'sm' ? 'h-6 text-[12px]' : 'h-8 text-[13px]',
               selected
                 ? 'bg-primary text-primary-ink shadow-[var(--control-shadow)]'

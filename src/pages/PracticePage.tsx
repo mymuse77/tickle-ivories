@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { audio } from '@/audio/engine'
 import { NoteHighway } from '@/components/NoteHighway'
+import { PracticeSettings } from '@/components/PracticeSettings'
 import { PianoKeyboard } from '@/components/PianoKeyboard'
 import { ResultPanel } from '@/components/ResultPanel'
 import { Button } from '@/components/ui/Button'
@@ -123,6 +124,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
         ) : (
           <div className="w-[240px] shrink-0" />
         )}
+        <PracticeSettings song={song} session={session} />
       </header>
 
       <div className="flex h-[44px] shrink-0 items-center gap-3 border-b border-line bg-surface-1 px-3">

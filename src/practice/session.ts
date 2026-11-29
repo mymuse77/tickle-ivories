@@ -47,6 +47,17 @@ export type NoteOnResult =
 
 type Listener = (e: SessionEvent) => void
 
+function lowerBound<T>(arr: readonly T[], t: number, key: (x: T) => number): number {
+  let lo = 0
+  let hi = arr.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (key(arr[mid]) < t) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 interface Group {
   time: number
   start: number
@@ -298,11 +309,11 @@ export class PracticeSession {
     let blamed: SongNote | null = null
     let blamePitch = Infinity
     let blameDt = Infinity
-    for (let i = 0; i < this.notes.length; i++) {
+    const start = lowerBound(this.notes, t - w, (n) => n.time)
+    for (let i = start; i < this.notes.length && this.notes[i].time <= t + w; i++) {
       const n = this.notes[i]
       if (this.states[i] !== NOTE_PENDING) continue
       const dt = Math.abs(n.time - t)
-      if (dt > w) continue
       if (n.midi === midi && dt < bestDt) {
         best = i
         bestDt = dt
@@ -382,9 +393,9 @@ export class PracticeSession {
 
   private loopJump(loop: { a: number; b: number }): void {
     if (this.modeValue === 'follow') {
-      for (let i = 0; i < this.notes.length; i++) {
-        const n = this.notes[i]
-        if (n.time >= loop.a && n.time < loop.b && this.states[i] === NOTE_PENDING) {
+      const start = lowerBound(this.notes, loop.a, (n) => n.time)
+      for (let i = start; i < this.notes.length && this.notes[i].time < loop.b; i++) {
+        if (this.states[i] === NOTE_PENDING) {
           this.markMissed(i)
         }
       }
@@ -422,10 +433,8 @@ export class PracticeSession {
   }
 
   private pointCursors(t: number): void {
-    const noteIdx = this.notes.findIndex((n) => n.time >= t)
-    this.autoCursor = this.missCursor = noteIdx < 0 ? this.notes.length : noteIdx
-    const groupIdx = this.groups.findIndex((g) => g.time >= t)
-    this.groupCursor = groupIdx < 0 ? this.groups.length : groupIdx
+    this.autoCursor = this.missCursor = lowerBound(this.notes, t, (n) => n.time)
+    this.groupCursor = lowerBound(this.groups, t, (g) => g.time)
   }
 
   private halt(): void {
