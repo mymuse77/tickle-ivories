@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { audio } from '@/audio/engine'
 import { AppHeader } from '@/components/AppHeader'
 import { FreePage } from '@/pages/FreePage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { PracticePage } from '@/pages/PracticePage'
+import { useLibrary } from '@/songs/library'
 import { useSettings } from '@/state/settings'
 
 function AppLayout() {
@@ -22,6 +24,27 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.skin = skin
   }, [skin])
+
+  useEffect(() => {
+    void useLibrary.getState().load()
+
+    const init = () => {
+      void audio.init()
+      window.removeEventListener('pointerdown', init, true)
+      window.removeEventListener('keydown', init, true)
+    }
+    const resume = () => audio.resume()
+    window.addEventListener('pointerdown', init, true)
+    window.addEventListener('keydown', init, true)
+    window.addEventListener('pointerdown', resume, true)
+    window.addEventListener('keydown', resume, true)
+    return () => {
+      window.removeEventListener('pointerdown', init, true)
+      window.removeEventListener('keydown', init, true)
+      window.removeEventListener('pointerdown', resume, true)
+      window.removeEventListener('keydown', resume, true)
+    }
+  }, [])
 
   return (
     <BrowserRouter>

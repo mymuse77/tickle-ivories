@@ -42,8 +42,12 @@ describe('keyAt', () => {
 })
 
 describe('snapRange', () => {
-  it('snaps outward to white keys', () => {
-    expect(snapRange(49, 83)).toEqual({ low: 48, high: 84 })
+  it('moves black edges outward by one semitone', () => {
+    expect(snapRange(49, 82)).toEqual({ low: 48, high: 83 })
+  })
+
+  it('leaves white edges alone', () => {
+    expect(snapRange(48, 84)).toEqual({ low: 48, high: 84 })
   })
 
   it('clamps to the piano range', () => {

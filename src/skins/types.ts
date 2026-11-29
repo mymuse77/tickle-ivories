@@ -1,4 +1,5 @@
 import type { KeyboardLayout } from '@/lib/keyboardLayout'
+import type { Hand } from '@/songs/hands'
 
 export type SkinId = 'classic' | 'minecraft'
 
@@ -27,8 +28,48 @@ export interface KeyboardPaintInput {
   octaveShift: number
 }
 
+export interface HighwayNote {
+  x: number
+  w: number
+  top: number
+  bottom: number // y of the note start
+  hand: Hand
+  black: boolean
+  state: 0 | 1 | 2
+  active: boolean
+}
+
+export interface LightColumn {
+  x: number
+  w: number
+  hand: Hand
+  age: number // 0..1
+}
+
+export interface Spark {
+  x: number
+  y: number
+  size: number
+  hand: Hand
+  life: number // 1..0
+}
+
+export interface HighwayPaintInput {
+  ctx: CanvasRenderingContext2D
+  width: number
+  height: number
+  layout: KeyboardLayout
+  nowMs: number
+  colors: SkinColors
+  notes: HighwayNote[]
+  columns: LightColumn[]
+  sparks: Spark[]
+  waiting: boolean
+}
+
 export interface Skin {
   id: SkinId
   name: string
   paintKeyboard(input: KeyboardPaintInput): void
+  paintHighway(input: HighwayPaintInput): void
 }

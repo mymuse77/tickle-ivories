@@ -60,14 +60,13 @@ export function keyAt(layout: KeyboardLayout, x: number, yFrac: number): number 
   return undefined
 }
 
-// Range edges always move outward: low snaps to the nearest white key strictly
-// below, high to the nearest white key strictly above.
+// A black low edge moves down one semitone, a black high edge moves up one;
+// white keys stay put. The result is clamped to 21..108.
 export function snapRange(low: number, high: number): { low: number; high: number } {
-  let l = Math.round(low) - 1
-  while (l >= MIDI_MIN && isBlackKey(l)) l--
-  if (l < MIDI_MIN) l = MIDI_MIN
-  let h = Math.round(high) + 1
-  while (h <= MIDI_MAX && isBlackKey(h)) h++
+  let l = Math.min(MIDI_MAX, Math.max(MIDI_MIN, Math.round(low)))
+  let h = Math.min(MIDI_MAX, Math.max(MIDI_MIN, Math.round(high)))
+  if (isBlackKey(l)) l--
+  if (isBlackKey(h)) h++
   if (h > MIDI_MAX) h = MIDI_MAX
   return { low: l, high: h }
 }

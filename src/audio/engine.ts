@@ -27,6 +27,9 @@ let samplerActive = false
 let initPromise: Promise<void> | null = null
 let volume = 0.8
 const held = new Map<number, number>()
+let lastCtx = 0
+let perfAtLast = 0
+let lastOut = 0
 
 function triggerAttack(midi: number, velocity: number): void {
   const f = midiToFreq(midi)
@@ -107,8 +110,21 @@ export const audio = {
     return initPromise !== null
   },
 
+  // Smooth and monotonic: AudioContext.currentTime advances in coarse steps
+  // on some devices, so extrapolate from performance.now() between updates.
   now(): number {
-    return ctx?.currentTime ?? 0
+    if (!ctx) return 0
+    const c = ctx.currentTime
+    const p = performance.now() / 1000
+    if (c !== lastCtx) {
+      lastCtx = c
+      perfAtLast = p
+    }
+    return (lastOut = Math.max(lastOut, c + Math.min(p - perfAtLast, 0.05)))
+  },
+
+  resume(): void {
+    if (ctx && ctx.rawContext.state !== 'running') void ctx.resume()
   },
 
   noteOn(midi: number, velocity = 0.8): void {

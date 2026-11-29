@@ -1,6 +1,7 @@
 import { keyLights } from '@/instrument/keyLights'
 import { keyHintForMidi } from '@/instrument/computerKeyboard'
 import { midiToName } from '@/lib/pitch'
+import { mix, withAlpha as alpha } from '../color'
 import type { KeyboardPaintInput } from '../types'
 
 const FELT_H = 5
@@ -16,23 +17,6 @@ const LABEL_COLOR = '#8b8778'
 const HINT_WHITE = '#6f6b5f'
 const HINT_BLACK = '#9da1ad'
 const FONT = `'Figtree Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif`
-
-function channel(color: string): [number, number, number] {
-  const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.map(Number)
-  return [r, g, b]
-}
-
-function alpha(color: string, a: number): string {
-  const [r, g, b] = channel(color)
-  return `rgba(${r}, ${g}, ${b}, ${a})`
-}
-
-function mix(from: string, to: string, t: number): string {
-  const [r1, g1, b1] = channel(from)
-  const [r2, g2, b2] = channel(to)
-  const f = (a: number, b: number) => Math.round(a + (b - a) * t)
-  return `rgb(${f(r1, r2)}, ${f(g1, g2)}, ${f(b1, b2)})`
-}
 
 export function paintKeyboard(input: KeyboardPaintInput): void {
   const { ctx, width, height, layout, nowMs, colors, hints, octaveShift } = input
