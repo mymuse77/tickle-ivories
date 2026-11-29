@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: Tickle Ivories",
+  "extensions": {
+    "colorMeta": {
+      "lacquer": { "role": "neutral", "displayName": "钢琴漆蓝黑" },
+      "ivory": { "role": "primary", "displayName": "象牙白" },
+      "right-hand": { "role": "secondary", "displayName": "右手琥珀" },
+      "left-hand": { "role": "tertiary", "displayName": "左手钴蓝" },
+      "correct": { "role": "state", "displayName": "正确薄荷绿" },
+      "wrong": { "role": "state", "displayName": "错误珊瑚红" },
+      "felt": { "role": "accent", "displayName": "毛毡酒红" }
+    },
+    "typographyMeta": {
+      "figure": { "displayName": "结算数字", "purpose": "只用于结算面板的准确率。" },
+      "label": { "displayName": "标签", "purpose": "按钮、分段选择、元信息。" }
+    },
+    "shadows": [
+      { "name": "overlay", "value": "0 24px 60px rgb(0 0 0 / 0.5)", "purpose": "结算面板。" },
+      { "name": "popover", "value": "0 16px 40px rgb(0 0 0 / 0.45)", "purpose": "练习设置弹层。" },
+      { "name": "chrome-highlight", "value": "inset 0 1px 0 rgb(255 255 255 / 0.04)", "purpose": "工具栏顶部内高光（标准皮肤）。" },
+      { "name": "bevel-control", "value": "inset 2px 2px 0 rgb(255 255 255 / 0.22), inset -2px -2px 0 rgb(0 0 0 / 0.45)", "purpose": "方块世界皮肤的控件内斜面。" }
+    ],
+    "motion": [
+      { "name": "control", "value": "150ms", "purpose": "控件状态过渡。" },
+      { "name": "panel-in", "value": "200ms ease-out", "purpose": "结算面板出现：透明度 + 8px 位移。" },
+      { "name": "hit-column", "value": "450ms", "purpose": "命中光柱淡出。" },
+      { "name": "hit-ripple", "value": "320ms", "purpose": "判定线涟漪。" },
+      { "name": "key-flash", "value": "350ms", "purpose": "错键闪烁。" }
+    ],
+    "breakpoints": [
+      { "name": "stack-banner", "value": "720px" },
+      { "name": "wrap-transport", "value": "900px" },
+      { "name": "hide-meta", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "页面上的主动作：开始跟练、再练一次。",
+      "html": "<button class=\"ds-btn-primary\">开始跟练</button>",
+      "css": ".ds-btn-primary { height: 36px; padding: 0 14px; border: none; border-radius: var(--radius-control, 8px); background: rgb(var(--c-primary, 241 237 228)); color: rgb(var(--c-primary-ink, 20 22 28)); font: 500 14px var(--font-ui, sans-serif); box-shadow: var(--control-shadow, none); transition: filter 150ms; } .ds-btn-primary:hover { filter: brightness(0.95); } .ds-btn-primary:focus-visible { outline: 2px solid rgb(var(--c-primary, 241 237 228)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "次要动作：自由练习、上传文件、A/B 循环点。",
+      "html": "<button class=\"ds-btn-secondary\">自由练习</button>",
+      "css": ".ds-btn-secondary { height: 36px; padding: 0 14px; border: 1px solid rgb(var(--c-line, 46 52 66)); border-radius: var(--radius-control, 8px); background: rgb(var(--c-surface-2, 29 33 44)); color: rgb(var(--c-text, 241 237 228)); font: 500 14px var(--font-ui, sans-serif); box-shadow: var(--control-shadow, none); transition: background 150ms; } .ds-btn-secondary:hover { background: rgb(var(--c-surface-3, 40 45 58)); }"
+    },
+    {
+      "name": "Segmented",
+      "kind": "custom",
+      "refersTo": "segmented-selected",
+      "description": "模式、分手方式、皮肤的单选组。",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\" class=\"ds-seg-on\">等待</button><button role=\"radio\" aria-checked=\"false\">跟随</button><button role=\"radio\" aria-checked=\"false\">聆听</button></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid rgb(var(--c-line, 46 52 66)); border-radius: var(--radius-control, 8px); background: rgb(var(--c-surface-2, 29 33 44)); } .ds-seg button { height: 32px; padding: 0 12px; border: none; border-radius: calc(var(--radius-control, 8px) - 2px); background: transparent; color: rgb(var(--c-muted, 169 166 152)); font: 500 13px var(--font-ui, sans-serif); } .ds-seg button:hover { color: rgb(var(--c-text, 241 237 228)); } .ds-seg .ds-seg-on { background: rgb(var(--c-primary, 241 237 228)); color: rgb(var(--c-primary-ink, 20 22 28)); }"
+    },
+    {
+      "name": "Song Row",
+      "kind": "custom",
+      "description": "曲库面板里的一行：缩略图、曲名、元信息、动作。",
+      "html": "<div class=\"ds-row\"><div class=\"ds-row-thumb\"></div><div><div class=\"ds-row-title\">小星星</div><div class=\"ds-row-meta\">内置 · 0:29 · 66 个音符 · 100 BPM</div></div></div>",
+      "css": ".ds-row { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 12px; background: rgb(var(--c-surface-1, 21 24 33)); border-bottom: 1px solid rgb(var(--c-line, 46 52 66)); font-family: var(--font-ui, sans-serif); } .ds-row:hover { background: rgb(var(--c-surface-2, 29 33 44)); } .ds-row-thumb { width: 144px; height: 40px; border-radius: 6px; background: rgb(var(--c-surface-2, 29 33 44)); } .ds-row-title { font-size: 15px; font-weight: 600; color: rgb(var(--c-text, 241 237 228)); } .ds-row-meta { font-size: 13px; color: rgb(var(--c-muted, 169 166 152)); font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "夜里的钢琴，光只来自音符",
+    "overview": "界面是一架夜里的钢琴：蓝黑钢琴漆的底、象牙白的文字和主按钮、琴键上沿一条酒红毛毡。界面铬合金保持中性，所有彩色都留给舞台——下落的音符、被点亮的琴键、命中时长出来的光柱。",
+    "keyCharacteristics": [
+      "颜色只回答两个问题：哪只手、弹对没有。",
+      "所有发光都在 Canvas 舞台上；DOM 铬合金不发光。",
+      "一个时间轴：画面、判定、声音都从音频时钟推导。",
+      "两套皮肤共用同一组语义令牌，不共用材质。"
+    ],
+    "rules": [
+      { "name": "The Two Questions Rule", "body": "彩色只表示「哪只手」或「对不对」。按钮、导航、选中态一律用象牙白，不引入第五种强调色。", "section": "colors" },
+      { "name": "The Tabular Rule", "body": "所有会跳动的数字（时间、计数、准确率、速度）都用 tnum，宽度不随数值变化。", "section": "typography" },
+      { "name": "The No-shadowBlur Rule", "body": "Canvas 里的光与影一律用渐变和加色混合画，不用 shadowBlur。", "section": "elevation" }
+    ],
+    "dos": [
+      "Do 新增彩色之前先问：它表示哪只手，还是对错？都不是就用象牙白。",
+      "Do 新皮肤同时提供 CSS 变量块和一套 painter，材质自己画或自己生成。",
+      "Do 让新的数字读数使用 tnum。"
+    ],
+    "donts": [
+      "Don't 给 DOM 面板加发光、渐变文字或毛玻璃。",
+      "Don't 在组件里写死圆角或阴影，走皮肤变量。",
+      "Don't 用 setInterval 推进任何与音乐时间有关的东西。",
+      "Don't 在方块世界皮肤里使用 Mojang 的贴图、字体或商标。"
+    ]
+  }
+}
