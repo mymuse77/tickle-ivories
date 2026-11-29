@@ -1,0 +1,140 @@
+import * as Tone from 'tone'
+import { create } from 'zustand'
+import { midiToFreq } from '@/lib/pitch'
+
+export type AudioVoice = 'off' | 'synth' | 'loading' | 'sampler'
+
+const useVoiceStore = create<{ voice: AudioVoice }>(() => ({ voice: 'off' }))
+export const useAudioVoice: () => AudioVoice = () => useVoiceStore((s) => s.voice)
+const setVoice = (voice: AudioVoice) => useVoiceStore.setState({ voice })
+
+// Salamander Grand: every minor third A0..C8 (30 files, 's' = sharp in names)
+const SAMPLE_URLS: Record<string, string> = { A0: 'A0.mp3', C8: 'C8.mp3' }
+for (let o = 1; o <= 7; o++) {
+  SAMPLE_URLS[`C${o}`] = `C${o}.mp3`
+  SAMPLE_URLS[`D#${o}`] = `Ds${o}.mp3`
+  SAMPLE_URLS[`F#${o}`] = `Fs${o}.mp3`
+  SAMPLE_URLS[`A${o}`] = `A${o}.mp3`
+}
+
+const SAMPLE_TIMEOUT_MS = 12_000
+
+let ctx: Tone.Context | null = null
+let master: Tone.Gain | null = null
+let synth: Tone.PolySynth<Tone.Synth> | null = null
+let sampler: Tone.Sampler | null = null
+let samplerActive = false
+let initPromise: Promise<void> | null = null
+let volume = 0.8
+const held = new Map<number, number>()
+
+function triggerAttack(midi: number, velocity: number): void {
+  const f = midiToFreq(midi)
+  if (samplerActive && sampler) sampler.triggerAttack(f, Tone.now(), velocity)
+  else synth?.triggerAttack(f, Tone.now(), velocity)
+}
+
+function triggerRelease(midi: number): void {
+  const f = midiToFreq(midi)
+  synth?.triggerRelease(f)
+  sampler?.triggerRelease(f)
+}
+
+function loadSampler(): void {
+  if (!master) return
+  let settled = false
+  let s: Tone.Sampler
+  const fail = () => {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    s.dispose()
+    setVoice('synth')
+  }
+  const timer = setTimeout(fail, SAMPLE_TIMEOUT_MS)
+  try {
+    s = new Tone.Sampler({
+      urls: SAMPLE_URLS,
+      baseUrl: `${import.meta.env.BASE_URL}samples/salamander/`,
+      onload: () => {
+        if (settled) return s.dispose()
+        settled = true
+        clearTimeout(timer)
+        sampler = s
+        samplerActive = true
+        synth?.releaseAll()
+        for (const [midi, v] of held) s.triggerAttack(midiToFreq(midi), Tone.now(), v)
+        setVoice('sampler')
+      },
+      onerror: fail,
+    }).connect(master)
+  } catch {
+    fail()
+  }
+}
+
+export const audio = {
+  init(): Promise<void> {
+    if (initPromise) return initPromise
+    initPromise = (async () => {
+      ctx = new Tone.Context({ latencyHint: 'interactive', lookAhead: 0 })
+      Tone.setContext(ctx)
+      await Tone.start()
+      master = new Tone.Gain(volume).toDestination()
+      try {
+        const reverb = new Tone.Reverb({ decay: 1.8, wet: 1 })
+        const reverbGain = new Tone.Gain(0.16).toDestination()
+        master.connect(reverb)
+        reverb.connect(reverbGain)
+        void reverb.ready.catch(() => reverb.dispose())
+      } catch {
+        // dry path is unaffected if the reverb fails to build
+      }
+      synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: 'triangle' },
+        envelope: { attack: 0.005, decay: 0.35, sustain: 0.2, release: 0.9 },
+      })
+      synth.maxPolyphony = 32
+      synth.connect(master)
+      setVoice('loading')
+      for (const [midi, v] of held) synth.triggerAttack(midiToFreq(midi), Tone.now(), v)
+      loadSampler()
+    })()
+    return initPromise
+  },
+
+  get ready(): boolean {
+    return initPromise !== null
+  },
+
+  now(): number {
+    return ctx?.currentTime ?? 0
+  },
+
+  noteOn(midi: number, velocity = 0.8): void {
+    held.set(midi, velocity)
+    if (synth || sampler) triggerAttack(midi, velocity)
+  },
+
+  noteOff(midi: number): void {
+    held.delete(midi)
+    triggerRelease(midi)
+  },
+
+  playNote(midi: number, durationSec: number, time: number, velocity = 0.8): void {
+    const f = midiToFreq(midi)
+    if (samplerActive && sampler) sampler.triggerAttackRelease(f, durationSec, time, velocity)
+    else synth?.triggerAttackRelease(f, durationSec, time, velocity)
+  },
+
+  releaseAll(): void {
+    held.clear()
+    synth?.releaseAll()
+    sampler?.releaseAll()
+  },
+
+  setVolume(v: number): void {
+    volume = Math.min(1, Math.max(0, v))
+    if (master) master.gain.value = volume
+  },
+}
