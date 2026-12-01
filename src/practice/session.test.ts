@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Song, SongNote } from '@/songs/types'
-import { LEAD_IN, NOTE_MISSED, NOTE_PENDING, PracticeSession } from './session'
+import { LEAD_IN, NOTE_MISSED, NOTE_PENDING, PracticeSession, type PracticeMode } from './session'
 
 interface NoteSpec {
   midi: number
@@ -52,13 +52,52 @@ function run(session: PracticeSession, now: { t: number }, untilWall: number, st
   }
 }
 
-function makeSession(specs: NoteSpec[], mode: 'wait' | 'follow' | 'listen', duration?: number) {
+function makeSession(specs: NoteSpec[], mode: PracticeMode, duration?: number) {
   const { now, calls, deps } = makeDeps()
   const song = makeSong(specs, duration)
   const session = new PracticeSession(song, song.notes.map(() => 'rh'), deps)
   session.setMode(mode)
   return { session, now, calls }
 }
+
+describe('touch tiles', () => {
+  it('sounds each tapped tile immediately, with its own pitch, duration and velocity', () => {
+    const { session, calls } = makeSession([
+      { midi: 60, time: 1 }, { midi: 64, time: 1 }, { midi: 60, time: 1.1 }, { midi: 70, time: 4 },
+    ], 'touch')
+    session.seek(0)
+    session.setRate(0.5)
+    expect(session.tapNote(2)).toBe(false)
+    session.play()
+    expect([...session.touchTargets()]).toEqual([0, 1, 2])
+    expect([2, 2, 1, 0, 3].map((i) => session.tapNote(i))).toEqual([true, false, true, true, false])
+    expect(calls).toEqual([60, 64, 60].map((midi) => ({ midi, at: 0, dur: 0.8, vel: 0.8 })))
+    expect(session.stats).toMatchObject({ correct: 3, maxCombo: 3 })
+    expect([...session.touchTargets()]).toEqual([])
+  })
+
+  it('expires tiles, drops the combo and re-arms only the current loop', () => {
+    const { session, now } = makeSession([
+      { midi: 48, time: 0.9 }, { midi: 60, time: 1 }, { midi: 64, time: 1.95 }, { midi: 67, time: 2 },
+    ], 'touch', 3)
+    session.setLoop(1, 2)
+    session.play()
+    expect([...session.touchTargets()]).toEqual([1, 2])
+    expect(session.tapNote(0)).toBe(false)
+    expect(session.tapNote(3)).toBe(false)
+    run(session, now, 0.3)
+    expect(session.tapNote(1)).toBe(false)
+    expect(session.stats.missed).toBe(1)
+    run(session, now, 1.02)
+    expect(session.stats.missed).toBe(2)
+    expect(session.tapNote(1)).toBe(true)
+    session.pause()
+    expect(session.tapNote(2)).toBe(false)
+    session.setMode('listen')
+    session.play()
+    expect(session.tapNote(2)).toBe(false)
+  })
+})
 
 describe('autoplay', () => {
   it('listen mode schedules every note exactly once at the right wall time (rate 1)', () => {

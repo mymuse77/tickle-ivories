@@ -23,10 +23,10 @@ export function AppHeader() {
   const skin = useSettings((s) => s.skin)
   const setSkin = useSettings((s) => s.setSkin)
   return (
-    <header className="flex h-[52px] shrink-0 items-center gap-6 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
+    <header className="ti-app-header flex min-h-[52px] shrink-0 items-center gap-6 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
       <div className="flex items-center gap-2">
         <PianoGlyph />
-        <span className="font-ui text-[16px] font-semibold text-text">Tickle Ivories</span>
+        <span className="whitespace-nowrap font-ui text-[16px] font-semibold text-text">Tickle Ivories</span>
       </div>
       <nav className="flex items-center gap-1">
         {[

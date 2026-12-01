@@ -2,12 +2,13 @@ import type { Hand } from '@/songs/hands'
 import type { Song, SongNote } from '@/songs/types'
 import { SongClock } from './clock'
 
-export type PracticeMode = 'wait' | 'follow' | 'listen'
+export type PracticeMode = 'wait' | 'follow' | 'listen' | 'touch'
 
 export const NOTE_PENDING = 0
 export const NOTE_HIT = 1
 export const NOTE_MISSED = 2
 export const LEAD_IN = 1.5
+export const TOUCH_LOOKAHEAD = 1.5 // song seconds for a tile to cross the board
 export const HIT_WINDOW = 0.18 // real seconds
 export const EARLY_WINDOW = 0.25 // real seconds, wait mode
 export const CHORD_EPS = 0.04 // song seconds
@@ -258,7 +259,7 @@ export class PracticeSession {
       }
     }
 
-    if (this.modeValue === 'follow') {
+    if (this.modeValue === 'follow' || this.modeValue === 'touch') {
       const w = HIT_WINDOW * this.clock.rate
       while (this.missCursor < this.notes.length && this.notes[this.missCursor].time < t - w) {
         const i = this.missCursor++
@@ -307,6 +308,28 @@ export class PracticeSession {
     return this.modeValue === 'wait' ? this.waitNoteOn(midi, t) : this.followNoteOn(midi, t)
   }
 
+  // Only expose notes from this pass, including after a seek into a dense passage.
+  *touchTargets(): Generator<number> {
+    if (this.modeValue !== 'touch') return
+    const t = this.time
+    const end = Math.min(t + TOUCH_LOOKAHEAD, this.loopValue?.b ?? Infinity)
+    for (let i = this.missCursor; i < this.notes.length && this.notes[i].time < end; i++) {
+      if (this.states[i] === NOTE_PENDING && this.notes[i].time >= t - HIT_WINDOW * this.rate) yield i
+    }
+  }
+
+  tapNote(index: number): boolean {
+    if (!this.playing || this.modeValue !== 'touch') return false
+    const n = this.notes[index]
+    if (!n || index < this.missCursor || this.states[index] !== NOTE_PENDING) return false
+    const ahead = n.time - this.time
+    if (ahead < -HIT_WINDOW * this.rate || ahead >= TOUCH_LOOKAHEAD ||
+        (this.loopValue && n.time >= this.loopValue.b)) return false
+    this.deps.playNote(n.midi, n.duration / this.rate, this.deps.now(), n.velocity)
+    this.markHit(index)
+    return true
+  }
+
   on(fn: Listener): () => void {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
@@ -344,6 +367,7 @@ export class PracticeSession {
     const start = lowerBound(this.notes, t - w, (n) => n.time)
     for (let i = start; i < this.notes.length && this.notes[i].time <= t + w; i++) {
       const n = this.notes[i]
+      if (this.modeValue === 'touch' && (i < this.missCursor || (this.loopValue && n.time >= this.loopValue.b))) continue
       if (this.states[i] !== NOTE_PENDING) continue
       const dt = Math.abs(n.time - t)
       if (n.midi === midi && dt < bestDt) {
@@ -358,11 +382,7 @@ export class PracticeSession {
       }
     }
     if (best >= 0) {
-      this.states[best] = NOTE_HIT
-      this.counts.correct++
-      this.bumpCombo(1)
-      this.emit({ type: 'hit', index: best })
-      this.emit({ type: 'stats' })
+      this.markHit(best)
       return { result: 'hit', index: best }
     }
     this.counts.wrong++
@@ -424,6 +444,11 @@ export class PracticeSession {
   }
 
   private loopJump(loop: { a: number; b: number }): void {
+    if (this.modeValue === 'touch') {
+      for (let i = this.missCursor; i < this.notes.length && this.notes[i].time < loop.b; i++) {
+        if (this.states[i] === NOTE_PENDING) this.markMissed(i)
+      }
+    }
     // follow: pending notes carry their open hit window across the wrap
     if (this.modeValue === 'follow') {
       const w = HIT_WINDOW * this.clock.rate
@@ -451,6 +476,14 @@ export class PracticeSession {
     this.counts.combo = 0
     this.addTrouble(this.notes[i].midi)
     this.emit({ type: 'miss', index: i })
+    this.emit({ type: 'stats' })
+  }
+
+  private markHit(index: number): void {
+    this.states[index] = NOTE_HIT
+    this.counts.correct++
+    this.bumpCombo(1)
+    this.emit({ type: 'hit', index })
     this.emit({ type: 'stats' })
   }
 

@@ -1,5 +1,4 @@
 import { Circle, Pause, Play, Square, Volume2 } from 'lucide-react'
-import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { audio } from '@/audio/engine'
 import { PianoKeyboard } from '@/components/PianoKeyboard'
@@ -10,7 +9,8 @@ import { Select } from '@/components/ui/Select'
 import { Slider } from '@/components/ui/Slider'
 import { useOctaveShift } from '@/instrument/computerKeyboard'
 import { formatDuration } from '@/lib/format'
-import type { KeyRange } from '@/lib/keyRange'
+import { fitRange } from '@/lib/keyRange'
+import { DEFAULT_BACKING_VOLUME, useKeyboardPrefs } from '@/state/settings'
 import { midiToName } from '@/lib/pitch'
 import { useLibrary } from '@/songs/library'
 import { useFreePlay } from './useFreePlay'
@@ -25,15 +25,16 @@ export function FreePage() {
   const midiSongs = songs.filter((s) => s.kind === 'midi')
   const selectValue = songId && songs.some((s) => s.id === songId) ? songId : ''
   const nothingPlayed = f.recent.length === 0 && f.held.length === 0
-  const [range, setRange] = useState<KeyRange>({ low: 48, high: 84 })
+  const keyboard = useKeyboardPrefs('free')
+  const range = keyboard.range ?? (matchMedia('(pointer: coarse)').matches ? fitRange(60, 72) : { low: 48, high: 84 })
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="ti-free-controls flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
+        <div className="flex min-w-0 items-center gap-3 max-lg:flex-wrap">
           <span className="shrink-0 font-ui text-[13px] text-muted">伴奏</span>
           <Select
-            className="min-w-[200px]"
+            className="w-[200px]"
             value={selectValue}
             onChange={(e) => {
               const v = e.target.value
@@ -84,7 +85,8 @@ export function FreePage() {
           />
           {f.ui.backingKind === 'audio' && (
             <>
-              <Volume2 size={15} className="shrink-0 text-muted" />
+              <Button variant="ghost" size="sm" iconOnly aria-label="恢复默认伴奏音量" title="恢复默认伴奏音量"
+                onClick={() => f.setBackingVolume(DEFAULT_BACKING_VOLUME)}><Volume2 size={15} /></Button>
               <Slider
                 className="w-[90px] shrink-0"
                 min={0}
@@ -129,21 +131,22 @@ export function FreePage() {
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <PlayedStage
           ref={f.stageRef}
           played={f.played}
           now={audioNow}
           low={range.low}
           high={range.high}
-          onRangeChange={setRange}
+          onRangeChange={keyboard.setRange}
           className="h-full"
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-3.5 bg-[image:var(--stage-shadow)]" />
         <div className="pointer-events-none absolute left-6 top-6">
           {nothingPlayed ? (
             <p className="max-w-xl font-ui text-[14px] leading-relaxed text-muted">
-              用鼠标、触屏或电脑键盘弹奏（Z–M 为 C3–B3，Q–] 为 C4–G5，← → 切换八度）
+              <span className="ti-desktop-hint">用鼠标或电脑键盘弹奏（Z–M 为 C3–B3，Q–] 为 C4–G5，← → 切换八度）</span>
+              <span className="ti-touch-hint">轻点或滑过琴键弹奏，在上方音轨用双指缩放或平移键域。</span>
             </p>
           ) : (
             <>
@@ -175,10 +178,11 @@ export function FreePage() {
       <PianoKeyboard
         low={range.low}
         high={range.high}
-        onRangeChange={setRange}
+        onRangeChange={keyboard.setRange}
+        height={keyboard.height}
         className="h-[clamp(180px,38vh,340px)] w-full shrink-0"
       />
-      <RangeBar range={range} onChange={setRange} />
+      <RangeBar view="free" range={range} onChange={keyboard.setRange} />
     </div>
   )
 }

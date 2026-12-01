@@ -16,8 +16,8 @@ interface Props {
 
 export function ResultPanel({ song, stats, elapsed, trouble, showMissed, onRestart, onBack }: Props) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-bg/60">
-      <div className="ti-panel-in w-[440px] max-w-[92vw] rounded-panel border border-line bg-surface-1 p-7 shadow-[0_24px_60px_rgb(0_0_0/0.5)]">
+    <div className="absolute inset-0 z-10 flex justify-center overflow-y-auto bg-bg/60">
+      <div className="ti-panel-in my-auto w-[440px] max-w-[92vw] rounded-panel border border-line bg-surface-1 p-7 shadow-[0_24px_60px_rgb(0_0_0/0.5)]">
         <h2 className="font-ui text-[18px] font-semibold text-text">练习完成</h2>
         <p className="mt-0.5 font-ui text-[13px] text-muted">{song.title}</p>
 

@@ -1,4 +1,5 @@
 import type { KeyboardLayout } from '@/lib/keyboardLayout'
+import type { ComboFrame } from '@/practice/comboFx'
 import type { Hand } from '@/songs/hands'
 
 export type SkinId = 'classic' | 'minecraft'
@@ -41,6 +42,7 @@ export interface HighwayNote {
 
 export interface LightColumn {
   x: number
+  y: number
   w: number
   hand: Hand
   age: number // 0..1
@@ -56,6 +58,7 @@ export interface Spark {
 
 export interface Ripple {
   x: number
+  y: number
   w: number
   hand: Hand
   age: number // 0..1
@@ -71,7 +74,9 @@ export interface HighwayPaintInput {
   ctx: CanvasRenderingContext2D
   width: number
   height: number
-  layout: KeyboardLayout
+  layout?: KeyboardLayout
+  laneCount?: number
+  combo?: ComboFrame
   nowMs: number
   colors: SkinColors
   notes: HighwayNote[]

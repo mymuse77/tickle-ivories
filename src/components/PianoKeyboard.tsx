@@ -1,8 +1,9 @@
-import { useEffect, useRef, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { computeLayout, keyAt, type KeyboardLayout } from '@/lib/keyboardLayout'
 import { attachRangeWheel, type KeyRange } from '@/lib/keyRange'
 import { frameLoop } from '@/lib/frameLoop'
 import { instrument } from '@/instrument/instrument'
+import { PianoPointers } from '@/instrument/pianoPointers'
 import { keyLights } from '@/instrument/keyLights'
 import { useOctaveShift } from '@/instrument/computerKeyboard'
 import { getSkin } from '@/skins'
@@ -15,17 +16,33 @@ const VELOCITY = 0.8
 interface Props {
   low: number
   high: number
+  height?: number | null
   onRangeChange?(r: KeyRange): void
   className?: string
 }
 
-export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Props) {
+export function PianoKeyboard({ low, high, height, onRangeChange, className = '' }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rangeRef = useRef({ low, high })
   const viewRef = useRef({ w: 0, h: 0, layout: null as KeyboardLayout | null, sig: '' })
-  const pointersRef = useRef(new Map<number, number | null>())
+  const [pointers] = useState(() => new PianoPointers(
+    (midi) => instrument.noteOn(midi, VELOCITY, 'pointer'),
+    (midi) => instrument.noteOff(midi, 'pointer'),
+  ))
   rangeRef.current = { low, high }
+
+  useEffect(() => {
+    const release = () => pointers.clear()
+    const onVisibility = () => { if (document.hidden) release() }
+    window.addEventListener('blur', release)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('blur', release)
+      document.removeEventListener('visibilitychange', onVisibility)
+      release()
+    }
+  }, [pointers, low, high])
 
   useEffect(() => {
     const wrap = wrapRef.current!
@@ -39,6 +56,7 @@ export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Prop
       viewRef.current.w = w
       viewRef.current.h = h
       viewRef.current.layout = null
+      viewRef.current.sig = ''
     })
     ro.observe(wrap)
     return () => ro.disconnect()
@@ -53,6 +71,7 @@ export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Prop
   useEffect(() => {
     const canvas = canvasRef.current!
     const view = viewRef.current
+    let wasAnimating = false
     return frameLoop.subscribe((now) => {
       const { w, h } = view
       if (!w || !h) return
@@ -60,9 +79,13 @@ export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Prop
       const { shift } = useOctaveShift.getState()
       const { low, high } = rangeRef.current
       const sig = `${w}x${h}|${low}-${high}|${skin}|${showKeyHints}|${shift}|${keyLights.version}`
-      if (sig === view.sig && !keyLights.animating(now)) return
+      const animating = keyLights.animating(now)
+      if (sig === view.sig && !animating && !wasAnimating) return
+      wasAnimating = animating
       view.sig = sig
-      view.layout = computeLayout(low, high, w)
+      if (!view.layout || view.layout.low !== low || view.layout.high !== high) {
+        view.layout = computeLayout(low, high, w)
+      }
       getSkin(skin).paintKeyboard({
         ctx: canvas.getContext('2d')!,
         width: w,
@@ -81,42 +104,29 @@ export function PianoKeyboard({ low, high, onRangeChange, className = '' }: Prop
     if (!view.layout) return undefined
     const rect = e.currentTarget.getBoundingClientRect()
     const y = e.clientY - rect.top
-    if (y < FELT_H) return undefined
+    if (y < FELT_H || y >= rect.height) return undefined
     const yFrac = (y - FELT_H) / (rect.height - FELT_H)
     return keyAt(view.layout, e.clientX - rect.left, yFrac)
   }
 
-  const sound = (id: number, midi: number | null | undefined) => {
-    const prev = pointersRef.current.get(id)
-    if (prev === midi) return
-    if (prev != null) instrument.noteOff(prev, 'pointer')
-    if (midi != null) instrument.noteOn(midi, VELOCITY, 'pointer')
-    pointersRef.current.set(id, midi ?? null)
-  }
-
-  const release = (id: number) => {
-    const prev = pointersRef.current.get(id)
-    if (prev != null) instrument.noteOff(prev, 'pointer')
-    pointersRef.current.delete(id)
-  }
-
   return (
-    <div ref={wrapRef} className={className}>
+    <div ref={wrapRef} className={className} style={height != null ? { height: height + 'dvh' } : undefined}>
       <canvas
         ref={canvasRef}
         role="application"
         aria-label="钢琴键盘"
         className="block h-full w-full touch-none"
         onPointerDown={(e) => {
+          if (e.button !== 0) return
           e.currentTarget.setPointerCapture(e.pointerId)
-          sound(e.pointerId, midiAt(e) ?? null)
+          pointers.move(e.pointerId, midiAt(e) ?? null)
         }}
         onPointerMove={(e) => {
-          if (pointersRef.current.has(e.pointerId)) sound(e.pointerId, midiAt(e) ?? null)
+          if (pointers.has(e.pointerId)) pointers.move(e.pointerId, midiAt(e) ?? null)
         }}
-        onPointerUp={(e) => release(e.pointerId)}
-        onPointerCancel={(e) => release(e.pointerId)}
-        onLostPointerCapture={(e) => release(e.pointerId)}
+        onPointerUp={(e) => pointers.release(e.pointerId)}
+        onPointerCancel={(e) => pointers.release(e.pointerId)}
+        onLostPointerCapture={(e) => pointers.release(e.pointerId)}
         onContextMenu={(e) => e.preventDefault()}
       />
     </div>

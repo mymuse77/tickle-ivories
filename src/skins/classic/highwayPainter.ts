@@ -1,6 +1,7 @@
 import { NOTE_HIT, NOTE_MISSED } from '@/practice/session'
 import { darken, lighten, mix, withAlpha } from '../color'
 import type { HighwayPaintInput } from '../types'
+import { paintCombo } from '../comboPainter'
 
 const GROUND_TOP = '#0a0c11'
 const GROUND_BOTTOM = '#11141c'
@@ -40,10 +41,10 @@ export function paintHighway(input: HighwayPaintInput): void {
   ctx.fillRect(0, 0, width, height * 0.18)
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'
-  for (const k of layout.keys) {
+  for (const k of layout?.keys ?? []) {
     if (k.black) ctx.fillRect(k.x, 0, k.w, height)
   }
-  for (const k of layout.keys) {
+  for (const k of layout?.keys ?? []) {
     if (k.black) continue
     if (k.midi % 12 === 0) {
       ctx.fillStyle = withAlpha(colors.line, 0.7)
@@ -54,15 +55,20 @@ export function paintHighway(input: HighwayPaintInput): void {
     }
   }
 
+  ctx.fillStyle = withAlpha(colors.line, 0.75)
+  const laneCount = input.laneCount ?? 0
+  for (let lane = 1; lane < laneCount; lane++) {
+    ctx.fillRect(Math.round(width * lane / laneCount), 0, 1, height)
+  }
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   for (const c of columns) {
     const strength = 0.5 * (1 - c.age) * (1 - c.age)
-    const g = ctx.createLinearGradient(0, height, 0, height * 0.45)
+    const g = ctx.createLinearGradient(0, c.y, 0, c.y - height * 0.55)
     g.addColorStop(0, withAlpha(colors[c.hand], strength))
     g.addColorStop(1, withAlpha(colors[c.hand], 0))
     ctx.fillStyle = g
-    ctx.fillRect(c.x, height * 0.45, c.w, height * 0.55)
+    ctx.fillRect(c.x, c.y - height * 0.55, c.w, height * 0.55)
   }
   // sustained light under held notes
   for (const n of notes) {
@@ -75,6 +81,7 @@ export function paintHighway(input: HighwayPaintInput): void {
   }
   ctx.restore()
 
+  paintCombo(input, 'classic')
   for (const n of notes) {
     const h = n.bottom - n.top
     const r = Math.min(6, n.w * 0.35)
@@ -190,7 +197,7 @@ export function paintHighway(input: HighwayPaintInput): void {
       const hw = rp.w * (0.6 + 1.8 * rp.age)
       ctx.fillStyle = withAlpha(colors[rp.hand], 0.5 * (1 - rp.age))
       ctx.beginPath()
-      ctx.ellipse(rp.x, height - 2, Math.max(0.1, hw), 5, 0, 0, Math.PI * 2)
+      ctx.ellipse(rp.x, rp.y - 2, Math.max(0.1, hw), 5, 0, 0, Math.PI * 2)
       ctx.fill()
     }
     for (const s of sparks) {

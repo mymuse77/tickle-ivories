@@ -10,6 +10,7 @@ import { Recorder, TakePlayer, type Take } from '@/free/recorder'
 import { frameLoop } from '@/lib/frameLoop'
 import { useLibrary } from '@/songs/library'
 import type { Hand } from '@/songs/hands'
+import { useSettings } from '@/state/settings'
 
 export interface FreeUi {
   backingKind: 'audio' | 'midi' | null
@@ -51,7 +52,7 @@ export function useFreePlay(songId: string | null) {
     recElapsed: 0,
     takePlaying: false,
   })
-  const [volume, setVolume] = useState(0.7)
+  const volume = useSettings((s) => s.backingVolume)
   const [held, setHeld] = useState<number[]>([])
   const [recent, setRecent] = useState<number[]>([])
   const [take, setTake] = useState<Take | null>(null)
@@ -204,7 +205,7 @@ export function useFreePlay(songId: string | null) {
       setUi(snapUi())
     },
     setBackingVolume: (v: number) => {
-      setVolume(v)
+      useSettings.getState().setBackingVolume(v)
       backingRef.current?.setVolume(v)
     },
     startRecording,

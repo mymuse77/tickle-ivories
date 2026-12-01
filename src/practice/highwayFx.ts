@@ -7,6 +7,7 @@ const GRAVITY = 1400 // px/s^2
 
 interface Column {
   x: number
+  y: number
   w: number
   hand: Hand
   start: number
@@ -27,11 +28,11 @@ export class HighwayFx {
   private t = 0
   private cols: Column[] = []
   private spks: SparkState[] = []
-  private rps: { x: number; w: number; hand: Hand; start: number }[] = []
+  private rps: Column[] = []
 
   burst(x: number, w: number, hand: Hand, yLine: number): void {
-    this.cols.push({ x, w, hand, start: this.t })
-    this.rps.push({ x: x + w / 2, w, hand, start: this.t })
+    this.cols.push({ x, y: yLine, w, hand, start: this.t })
+    this.rps.push({ x: x + w / 2, y: yLine, w, hand, start: this.t })
     for (let i = 0; i < 10; i++) {
       this.spks.push({
         x: x + w / 2 + (Math.random() - 0.5) * w,
@@ -59,7 +60,7 @@ export class HighwayFx {
   }
 
   get columns(): LightColumn[] {
-    return this.cols.map((c) => ({ x: c.x, w: c.w, hand: c.hand, age: (this.t - c.start) / COLUMN_LIFE }))
+    return this.cols.map((c) => ({ ...c, age: (this.t - c.start) / COLUMN_LIFE }))
   }
 
   get sparks(): Spark[] {
@@ -73,7 +74,7 @@ export class HighwayFx {
   }
 
   get ripples(): Ripple[] {
-    return this.rps.map((r) => ({ x: r.x, w: r.w, hand: r.hand, age: (this.t - r.start) / RIPPLE_LIFE }))
+    return this.rps.map((r) => ({ ...r, age: (this.t - r.start) / RIPPLE_LIFE }))
   }
 
   get active(): boolean {

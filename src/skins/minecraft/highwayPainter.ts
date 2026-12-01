@@ -2,6 +2,7 @@ import { NOTE_HIT, NOTE_MISSED } from '@/practice/session'
 import { mix, withAlpha } from '../color'
 import type { HighwayPaintInput } from '../types'
 import { tilePattern } from './textures'
+import { paintCombo } from '../comboPainter'
 
 const ROW_H = 48
 const SHADE = [0, 0, 0.12, 0.22, 0.3, 0.36]
@@ -35,15 +36,19 @@ export function paintHighway(input: HighwayPaintInput): void {
   ctx.restore()
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.18)'
-  for (const k of layout.keys) {
+  for (const k of layout?.keys ?? []) {
     if (k.black) ctx.fillRect(Math.round(k.x), 0, Math.round(k.w), height)
   }
   ctx.fillStyle = colors.line
-  for (const k of layout.keys) {
+  for (const k of layout?.keys ?? []) {
     if (!k.black && k.midi % 12 === 0) ctx.fillRect(Math.round(k.x), 0, 2, height)
   }
 
   // light columns: four quantised stacked bands
+  const laneCount = input.laneCount ?? 0
+  for (let lane = 1; lane < laneCount; lane++) {
+    ctx.fillRect(Math.round(width * lane / laneCount), 0, 2, height)
+  }
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   const BANDS = [0.3, 0.18, 0.09, 0.04]
@@ -52,11 +57,12 @@ export function paintHighway(input: HighwayPaintInput): void {
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = withAlpha(colors[c.hand], BANDS[i] * q)
       const bH = height * 0.12
-      ctx.fillRect(Math.round(c.x), Math.round(height - bH * (i + 1)), Math.round(c.w), Math.round(bH))
+      ctx.fillRect(Math.round(c.x), Math.round(c.y - bH * (i + 1)), Math.round(c.w), Math.round(bH))
     }
   }
   ctx.restore()
 
+  paintCombo(input, 'minecraft')
   for (const n of notes) {
     const x = Math.round(n.x)
     const w = Math.round(n.w)
@@ -145,7 +151,7 @@ export function paintHighway(input: HighwayPaintInput): void {
     const steps = 4
     const hw = rp.w * (0.6 + (1.8 * Math.floor(rp.age * steps)) / steps)
     ctx.fillStyle = withAlpha(colors[rp.hand], 0.5 * (1 - rp.age))
-    ctx.fillRect(Math.round(rp.x - hw), height - 5, Math.round(hw * 2), 3)
+    ctx.fillRect(Math.round(rp.x - hw), Math.round(rp.y) - 5, Math.round(hw * 2), 3)
   }
   for (const s of sparks) {
     const side = 3 * Math.max(1, Math.round((s.size * s.life) / 2))

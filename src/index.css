@@ -118,15 +118,48 @@ body {
   }
 }
 
+.ti-touch-hint { display: none; }
 @media (pointer: coarse) {
+  .ti-touch-hint { display: inline; }
+  .ti-desktop-hint { display: none; }
   .ti-btn,
   [role='radio'],
   select {
-    min-height: 36px;
+    min-height: 44px;
   }
   .ti-icon {
-    min-width: 36px;
+    min-width: 44px;
   }
+  .ti-slider, .ti-app-header nav a, .ti-range .ti-range-map { min-height: 44px; }
+}
+
+.ti-range-map { height: 28px; padding-block: 6px; }
+.ti-range { padding-bottom: env(safe-area-inset-bottom); }
+.ti-transport .ti-timing-toggle { display: none; }
+.ti-range canvas, canvas.touch-none { -webkit-touch-callout: none; user-select: none; }
+
+@media (max-width: 900px) {
+  .ti-practice-header { gap: 8px; }
+  .ti-stats { gap: 8px; }
+  .ti-transport { column-gap: 4px; padding: 2px 6px; }
+  .ti-transport .ti-timing-toggle { display: inline-flex; }
+  .ti-loop-controls {
+    position: absolute;
+    z-index: 20;
+    right: 6px;
+    top: 100%;
+    width: min(330px, 96vw);
+    padding: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    border: 1px solid rgb(var(--c-line));
+    border-radius: var(--radius-panel);
+    background: rgb(var(--c-surface-1));
+  }
+  .ti-loop-controls[data-open='false'] { display: none; }
+  .ti-free-controls { flex-wrap: wrap; gap: 4px; padding: 4px 8px; }
+  .ti-free-controls > div { gap: 6px; }
 }
 
 @layer components {

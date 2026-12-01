@@ -53,6 +53,7 @@ export function usePracticeSession(song: Song) {
       stopSound: () => audio.releaseAll(),
     })
     s.setMode(useSettings.getState().practiceMode)
+    s.setRate(useSettings.getState().speed)
     return s
   })
   const [ui, setUi] = useState<PracticeUi>(() => snap(session))

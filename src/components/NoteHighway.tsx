@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { computeLayout, keyRect, type KeyboardLayout } from '@/lib/keyboardLayout'
-import { attachRangeWheel, type KeyRange } from '@/lib/keyRange'
+import type { KeyRange } from '@/lib/keyRange'
+import { useStageRange } from './useStageRange'
 import { frameLoop } from '@/lib/frameLoop'
 import { HighwayFx } from '@/practice/highwayFx'
 import { NOTE_HIT, type PracticeSession } from '@/practice/session'
@@ -49,11 +50,7 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
     return () => ro.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!onRangeChange) return
-    const canvas = canvasRef.current!
-    return attachRangeWheel(canvas, () => ({ low, high }), onRangeChange)
-  }, [low, high, onRangeChange])
+  useStageRange(canvasRef, low, high, onRangeChange)
 
   useEffect(() => {
     return session.on((e) => {
@@ -153,7 +150,7 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
 
   return (
     <div ref={wrapRef} className={className}>
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      <canvas ref={canvasRef} aria-label="跟练音轨，可双指缩放或平移键域" className="block h-full w-full touch-none" />
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { Select } from './ui/Select'
 const SPLIT_MIN = 22
 const SPLIT_MAX = 108
 
-export function PracticeSettings({ song, session }: { song: Song; session: PracticeSession }) {
+export function PracticeSettings({ song, session, onReset }: { song: Song; session: PracticeSession; onReset(): void }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const savedCfg = useSettings((s) => s.handConfig[song.id])
@@ -73,7 +73,7 @@ export function PracticeSettings({ song, session }: { song: Song; session: Pract
         <SlidersHorizontal size={17} />
       </Button>
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-1.5 w-[300px] rounded-panel border border-line bg-surface-1 p-4 shadow-[0_16px_40px_rgb(0_0_0_/_0.45)]">
+        <div className="absolute right-0 top-full z-30 mt-1.5 max-h-[75dvh] w-[min(300px,94vw)] overflow-y-auto rounded-panel border border-line bg-surface-1 p-4 shadow-[0_16px_40px_rgb(0_0_0_/_0.45)]">
           <div className="font-ui text-[12px] font-semibold text-muted">分手方式</div>
           <div className="mt-2">
             <Segmented
@@ -185,6 +185,11 @@ export function PracticeSettings({ song, session }: { song: Song; session: Pract
             />
             在琴键上显示电脑键位
           </label>
+          <Button variant="secondary" className="mt-4" onClick={() => {
+            onReset()
+            session.setHands(assignHands(song, defaultHandConfig(song)))
+            setOpen(false)
+          }}>重置练习设置</Button>
         </div>
       )}
     </div>

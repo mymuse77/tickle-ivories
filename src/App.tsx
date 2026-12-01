@@ -43,11 +43,14 @@ export default function App() {
     window.addEventListener('pointerdown', init, true)
     window.addEventListener('keydown', init, true)
     window.addEventListener('pointerdown', resume, true)
+    // Touch input can unlock a suspended AudioContext on release.
+    window.addEventListener('pointerup', resume, true)
     window.addEventListener('keydown', resume, true)
     return () => {
       window.removeEventListener('pointerdown', init, true)
       window.removeEventListener('keydown', init, true)
       window.removeEventListener('pointerdown', resume, true)
+      window.removeEventListener('pointerup', resume, true)
       window.removeEventListener('keydown', resume, true)
     }
   }, [])

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ZoomIn, ZoomOut } from 'lucide-react'
+import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { isBlackKey } from '@/lib/pitch'
 import {
   FULL_RANGE,
@@ -11,7 +11,7 @@ import {
   type KeyRange,
 } from '@/lib/keyRange'
 import { readSkinColors } from '@/skins/colors'
-import { useSettings } from '@/state/settings'
+import { useSettings, type KeyboardView } from '@/state/settings'
 import { Button } from './ui/Button'
 
 const WHITE_TOTAL = 52
@@ -19,12 +19,15 @@ const MINI_H = 14
 const EDGE_PX = 8
 
 interface Props {
+  view: KeyboardView
   range: KeyRange
   onChange(r: KeyRange): void
   fit?: KeyRange
 }
 
-export function RangeBar({ range, onChange, fit }: Props) {
+export function RangeBar({ view, range, onChange, fit }: Props) {
+  const height = useSettings((s) => s.keyboards[view].height)
+  const setKeyboard = useSettings((s) => s.setKeyboard)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rangeRef = useRef(range)
   rangeRef.current = range
@@ -78,6 +81,7 @@ export function RangeBar({ range, onChange, fit }: Props) {
 
     type Drag = { kind: 'pan'; grab: number } | { kind: 'lo' | 'hi' }
     let drag: Drag | null = null
+    let pointer: number | null = null
     const winOf = () => {
       const whiteW = w / WHITE_TOTAL
       const r = rangeRef.current
@@ -89,12 +93,15 @@ export function RangeBar({ range, onChange, fit }: Props) {
       onChangeRef.current({ low: midiOfWhite(loI), high: midiOfWhite(hiI) })
     }
     const onDown = (e: PointerEvent) => {
+      if (pointer !== null || e.button !== 0 || !w) return
+      pointer = e.pointerId
       e.preventDefault()
       canvas.setPointerCapture(e.pointerId)
       const x = e.offsetX
       const { x0, x1, whiteW } = winOf()
-      if (Math.abs(x - x0) <= EDGE_PX) drag = { kind: 'lo' }
-      else if (Math.abs(x - x1) <= EDGE_PX) drag = { kind: 'hi' }
+      const edge = e.pointerType === 'touch' ? Math.min(18, (x1 - x0) / 3) : EDGE_PX
+      if (Math.abs(x - x0) <= edge) drag = { kind: 'lo' }
+      else if (Math.abs(x - x1) <= edge) drag = { kind: 'hi' }
       else if (x > x0 && x < x1) drag = { kind: 'pan', grab: x - x0 }
       else {
         const r = rangeRef.current
@@ -105,6 +112,7 @@ export function RangeBar({ range, onChange, fit }: Props) {
       }
     }
     const onMove = (e: PointerEvent) => {
+      if (pointer !== null && e.pointerId !== pointer) return
       const x = e.offsetX
       const { x0, x1, whiteW } = winOf()
       if (!drag) {
@@ -128,19 +136,23 @@ export function RangeBar({ range, onChange, fit }: Props) {
         if (nHi !== hiI) emit(loI, nHi)
       }
     }
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== pointer) return
+      pointer = null
       drag = null
     }
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerup', onUp)
     canvas.addEventListener('pointercancel', onUp)
+    canvas.addEventListener('lostpointercapture', onUp)
     return () => {
       ro.disconnect()
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
+      canvas.removeEventListener('lostpointercapture', onUp)
     }
   }, [])
 
@@ -150,8 +162,8 @@ export function RangeBar({ range, onChange, fit }: Props) {
   }, [range, skin])
 
   return (
-    <div className="flex h-6 items-center gap-2 border-t border-line bg-surface-1 px-3">
-      <canvas ref={canvasRef} className="h-[14px] min-w-0 flex-1 touch-none" />
+    <div className="ti-range flex shrink-0 flex-wrap items-center gap-x-1 border-t border-line bg-surface-1 px-2">
+      <canvas ref={canvasRef} aria-label="拖动键域，拖动两端调整琴键宽度" className="ti-range-map min-w-0 flex-1 touch-none" />
       <Button
         variant="ghost"
         size="sm"
@@ -184,6 +196,17 @@ export function RangeBar({ range, onChange, fit }: Props) {
           适配曲目
         </Button>
       )}
+      <label className="flex items-center gap-1 whitespace-nowrap px-1 text-xs text-muted">
+        键高
+        <input type="range" aria-label="琴键高度" min={12} max={45} step={1}
+          value={height ?? (view === 'free' ? 38 : 20)}
+          onChange={(e) => setKeyboard(view, { height: Number(e.target.value) })}
+          className="ti-slider w-14" />
+      </label>
+      <Button variant="ghost" size="sm" iconOnly aria-label="重置琴键布局" title="重置琴键布局"
+        onClick={() => setKeyboard(view, { range: null, height: null })}>
+        <RotateCcw size={15} />
+      </Button>
     </div>
   )
 }
