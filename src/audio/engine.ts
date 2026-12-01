@@ -27,7 +27,7 @@ let sampler: Tone.Sampler | null = null
 let samplerActive = false
 let initPromise: Promise<void> | null = null
 let volume = 0.8
-const held = new Map<number, number>()
+const held = new Map<number, { velocity: number; owners: Set<string> }>()
 let lastCtx = 0
 let perfAtLast = 0
 let lastOut = 0
@@ -66,8 +66,7 @@ function loadSampler(): void {
         clearTimeout(timer)
         sampler = s
         samplerActive = true
-        synth?.releaseAll()
-        for (const [midi, v] of held) s.triggerAttack(midiToFreq(midi), Tone.now(), v)
+        // New strikes use the samples. A key already ringing on the synth keeps its attack.
         setVoice('sampler')
       },
       onerror: fail,
@@ -101,7 +100,7 @@ export const audio = {
       synth.maxPolyphony = 32
       synth.connect(master)
       setVoice('loading')
-      for (const [midi, v] of held) synth.triggerAttack(midiToFreq(midi), Tone.now(), v)
+      for (const [midi, key] of held) synth.triggerAttack(midiToFreq(midi), Tone.now(), key.velocity)
       loadSampler()
     })()
     return initPromise
@@ -128,12 +127,23 @@ export const audio = {
     if (ctx && ctx.rawContext.state !== 'running') void ctx.resume()
   },
 
-  noteOn(midi: number, velocity = 0.8): void {
-    held.set(midi, velocity)
+  noteOn(midi: number, velocity: number, owner: string): void {
+    let key = held.get(midi)
+    if (key) {
+      // A piano has one string group per pitch. Re-strike it, then damp it on the last lift.
+      triggerRelease(midi)
+      key.velocity = velocity
+    } else {
+      key = { velocity, owners: new Set() }
+      held.set(midi, key)
+    }
+    key.owners.add(owner)
     if (synth || sampler) triggerAttack(midi, velocity)
   },
 
-  noteOff(midi: number): void {
+  noteOff(midi: number, owner: string): void {
+    const key = held.get(midi)
+    if (!key?.owners.delete(owner) || key.owners.size) return
     held.delete(midi)
     triggerRelease(midi)
   },

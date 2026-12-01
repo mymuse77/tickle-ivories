@@ -4,15 +4,14 @@ import type { KeyRange } from '@/lib/keyRange'
 import { useStageRange } from './useStageRange'
 import { frameLoop } from '@/lib/frameLoop'
 import { HighwayFx } from '@/practice/highwayFx'
+import { barHeight, HIGHWAY_WINDOW, highwayY } from '@/practice/highwayLayout'
 import { NOTE_HIT, type PracticeSession } from '@/practice/session'
 import { getSkin } from '@/skins'
 import { readSkinColors } from '@/skins/colors'
 import type { EdgeMarker, HighwayNote } from '@/skins/types'
 import { useSettings } from '@/state/settings'
 
-const WINDOW_SEC = 3
 const TAIL_SEC = 0.4
-const MIN_NOTE_H = 4
 
 interface Props {
   session: PracticeSession
@@ -78,8 +77,6 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
       const layout = view.layout
 
       const t = session.time
-      const pxPerSec = h / WINDOW_SEC
-      const yLine = h
       const visible: HighwayNote[] = []
       const edges: EdgeMarker[] = []
       const edgeBuckets = { left: -1, right: -1 }
@@ -91,11 +88,11 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
         if (notes[mid].time < t - TAIL_SEC - maxDur) lo = mid + 1
         else hi = mid
       }
-      for (let i = lo; i < notes.length && notes[i].time < t + WINDOW_SEC; i++) {
+      for (let i = lo; i < notes.length && notes[i].time < t + HIGHWAY_WINDOW; i++) {
         const n = notes[i]
         if (n.time + n.duration <= t - TAIL_SEC) continue
         const rect = keyRect(layout, n.midi)
-        const bottom = yLine - (n.time - t) * pxPerSec
+        const bottom = highwayY(n.time, t, h)
         if (!rect) {
           if (n.time >= t) {
             const side = n.midi < layout.low ? 'left' : 'right'
@@ -107,13 +104,11 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
           }
           continue
         }
-        let top = yLine - (n.time + n.duration - t) * pxPerSec
-        if (bottom - top < MIN_NOTE_H) top = bottom - MIN_NOTE_H
         const sounding = n.time <= t && t < n.time + n.duration
         visible.push({
           x: rect.x + 1,
           w: Math.max(1, rect.w - 2),
-          top,
+          top: bottom - barHeight(n.duration, h),
           bottom,
           hand: session.hands[i],
           black: rect.black,
@@ -125,8 +120,8 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
       const L = session.loop
       const loop = L
         ? {
-            yA: L.a >= t && L.a <= t + WINDOW_SEC ? yLine - (L.a - t) * pxPerSec : null,
-            yB: L.b >= t && L.b <= t + WINDOW_SEC ? yLine - (L.b - t) * pxPerSec : null,
+            yA: L.a >= t && L.a <= t + HIGHWAY_WINDOW ? highwayY(L.a, t, h) : null,
+            yB: L.b >= t && L.b <= t + HIGHWAY_WINDOW ? highwayY(L.b, t, h) : null,
           }
         : undefined
 

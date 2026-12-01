@@ -32,7 +32,7 @@ export class HighwayFx {
 
   burst(x: number, w: number, hand: Hand, yLine: number): void {
     this.cols.push({ x, y: yLine, w, hand, start: this.t })
-    this.rps.push({ x: x + w / 2, y: yLine, w, hand, start: this.t })
+    this.ripple(x, w, hand, yLine)
     for (let i = 0; i < 10; i++) {
       this.spks.push({
         x: x + w / 2 + (Math.random() - 0.5) * w,
@@ -45,6 +45,10 @@ export class HighwayFx {
         dur: 0.5 + Math.random() * 0.2,
       })
     }
+  }
+
+  ripple(x: number, w: number, hand: Hand, y: number): void {
+    this.rps.push({ x: x + w / 2, y, w, hand, start: this.t })
   }
 
   step(dtSec: number): void {

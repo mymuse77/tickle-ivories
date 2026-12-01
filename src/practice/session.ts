@@ -1,6 +1,7 @@
 import type { Hand } from '@/songs/hands'
 import type { Song, SongNote } from '@/songs/types'
 import { SongClock } from './clock'
+import { HIGHWAY_WINDOW } from './highwayLayout'
 
 export type PracticeMode = 'wait' | 'follow' | 'listen' | 'touch'
 
@@ -8,7 +9,6 @@ export const NOTE_PENDING = 0
 export const NOTE_HIT = 1
 export const NOTE_MISSED = 2
 export const LEAD_IN = 1.5
-export const TOUCH_LOOKAHEAD = 1.5 // song seconds for a tile to cross the board
 export const HIT_WINDOW = 0.18 // real seconds
 export const EARLY_WINDOW = 0.25 // real seconds, wait mode
 export const CHORD_EPS = 0.04 // song seconds
@@ -25,6 +25,7 @@ export interface SessionDeps {
 
 export type SessionEvent =
   | { type: 'auto'; index: number }
+  | { type: 'touchDown' | 'touchUp'; index: number }
   | { type: 'hit'; index: number }
   | { type: 'miss'; index: number }
   | { type: 'wrong'; midi: number }
@@ -78,6 +79,7 @@ export class PracticeSession {
   private missCursor = 0
   private groupCursor = 0
   private pressed = new Set<number>()
+  private touches = new Map<number, { index: number; startedAt: number }>()
   private playingFlag = false
   private waitingFlag = false
   private finishedFlag = false
@@ -180,14 +182,13 @@ export class PracticeSession {
 
   pause(): void {
     if (!this.playingFlag) return
-    this.clock.pause()
-    this.playingFlag = false
-    this.deps.stopSound()
+    this.halt()
     this.emit({ type: 'state' })
   }
 
   seek(t: number): void {
     const target = Math.min(this.duration, Math.max(-LEAD_IN, t))
+    this.releaseTouches()
     this.deps.stopSound()
     this.clock.seek(target)
     this.lastSongTime = target
@@ -293,6 +294,7 @@ export class PracticeSession {
     }
 
     if (!loop && t >= this.duration + TAIL) {
+      this.releaseTouches()
       this.clock.pause()
       this.playingFlag = false
       this.finishedFlag = true
@@ -309,25 +311,41 @@ export class PracticeSession {
   }
 
   // Only expose notes from this pass, including after a seek into a dense passage.
-  *touchTargets(): Generator<number> {
+  *touchTargets(t = this.time): Generator<number> {
     if (this.modeValue !== 'touch') return
-    const t = this.time
-    const end = Math.min(t + TOUCH_LOOKAHEAD, this.loopValue?.b ?? Infinity)
+    const end = Math.min(t + HIGHWAY_WINDOW, this.loopValue?.b ?? Infinity)
     for (let i = this.missCursor; i < this.notes.length && this.notes[i].time < end; i++) {
       if (this.states[i] === NOTE_PENDING && this.notes[i].time >= t - HIT_WINDOW * this.rate) yield i
     }
   }
 
-  tapNote(index: number): boolean {
-    if (!this.playing || this.modeValue !== 'touch') return false
+  get heldTouches() {
+    return this.touches.values()
+  }
+
+  pressTouch(pointerId: number, index: number): boolean {
+    if (!this.playing || this.modeValue !== 'touch' || this.touches.has(pointerId)) return false
     const n = this.notes[index]
     if (!n || index < this.missCursor || this.states[index] !== NOTE_PENDING) return false
-    const ahead = n.time - this.time
-    if (ahead < -HIT_WINDOW * this.rate || ahead >= TOUCH_LOOKAHEAD ||
+    const startedAt = this.time
+    const ahead = n.time - startedAt
+    if (ahead < -HIT_WINDOW * this.rate || ahead >= HIGHWAY_WINDOW ||
         (this.loopValue && n.time >= this.loopValue.b)) return false
-    this.deps.playNote(n.midi, n.duration / this.rate, this.deps.now(), n.velocity)
+    this.touches.set(pointerId, { index, startedAt })
+    this.emit({ type: 'touchDown', index })
     this.markHit(index)
     return true
+  }
+
+  releaseTouch(pointerId: number): void {
+    const touch = this.touches.get(pointerId)
+    if (!touch) return
+    this.touches.delete(pointerId)
+    this.emit({ type: 'touchUp', index: touch.index })
+  }
+
+  releaseTouches(): void {
+    for (const pointerId of this.touches.keys()) this.releaseTouch(pointerId)
   }
 
   on(fn: Listener): () => void {
@@ -336,8 +354,8 @@ export class PracticeSession {
   }
 
   dispose(): void {
+    this.halt()
     this.listeners.clear()
-    this.deps.stopSound()
   }
 
   private followNoteOn(midi: number, t: number): NoteOnResult {
@@ -445,6 +463,7 @@ export class PracticeSession {
 
   private loopJump(loop: { a: number; b: number }): void {
     if (this.modeValue === 'touch') {
+      this.releaseTouches()
       for (let i = this.missCursor; i < this.notes.length && this.notes[i].time < loop.b; i++) {
         if (this.states[i] === NOTE_PENDING) this.markMissed(i)
       }
@@ -510,6 +529,7 @@ export class PracticeSession {
   private halt(): void {
     this.clock.pause()
     this.playingFlag = false
+    this.releaseTouches()
     this.deps.stopSound()
   }
 

@@ -73,11 +73,13 @@ export function paintHighway(input: HighwayPaintInput): void {
   // sustained light under held notes
   for (const n of notes) {
     if (!n.active) continue
-    const g = ctx.createLinearGradient(0, height, 0, height * 0.6)
+    const y = laneCount ? n.bottom : height
+    const top = y - height * 0.4
+    const g = ctx.createLinearGradient(0, y, 0, top)
     g.addColorStop(0, withAlpha(colors[n.hand], 0.14))
     g.addColorStop(1, withAlpha(colors[n.hand], 0))
     ctx.fillStyle = g
-    ctx.fillRect(n.x, height * 0.6, n.w, height * 0.4)
+    ctx.fillRect(n.x, top, n.w, height * 0.4)
   }
   ctx.restore()
 

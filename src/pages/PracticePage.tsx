@@ -334,7 +334,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
         />}
         {ui.mode === 'touch' && !ui.playing && !ui.finished && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/70">
-            <p className="text-sm text-text">在音块落到底部前轻点，可多指合奏</p>
+            <p className="text-sm text-text">轻点短音，按住长条，松手收音。可多指合奏。</p>
             <Button variant="primary" onClick={() => void toggle()}><Play size={15} />
               {ui.time > -LEAD_IN ? '继续落键' : '开始落键'}
             </Button>

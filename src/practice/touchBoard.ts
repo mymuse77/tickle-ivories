@@ -1,20 +1,28 @@
 import type { SongNote } from '@/songs/types'
+import { barHeight, highwayY, MIN_BAR_HEIGHT } from './highwayLayout'
 import { CHORD_EPS } from './session'
 
-// Reserve a different lane for each finger in a chord, even on a two-track MIDI.
+// A sustained bar occupies its lane until its tail, including across chord boundaries.
 export function arrangeTouchLanes(notes: readonly SongNote[]) {
   const lanes: number[] = []
-  let count = 4
-  for (let start = 0; start < notes.length;) {
-    let end = start + 1
-    while (end < notes.length && notes[end].time - notes[start].time <= CHORD_EPS) end++
-    const size = end - start
-    count = Math.max(count, size)
-    const first = size > 1 ? 0 : (notes[start].midi + start) % 4
-    for (let i = start; i < end; i++) lanes.push(first + i - start)
-    start = end
+  const freeAt = [0, 0, 0, 0]
+  for (const note of notes) {
+    let lane = note.midi % 4
+    if (freeAt[lane] > note.time) {
+      lane = freeAt.findIndex((end) => end <= note.time)
+      if (lane < 0) lane = freeAt.length
+    }
+    lanes.push(lane)
+    freeAt[lane] = note.time + Math.max(note.duration, 2 * CHORD_EPS)
   }
-  return { lanes, count }
+  return { lanes, count: freeAt.length }
+}
+
+export function touchBar(note: SongNote, time: number, height: number, heldSince?: number) {
+  const head = highwayY(note.time, time, height)
+  // On contact the head stays put and the tail keeps travelling at the listening speed.
+  const bottom = Math.min(height, heldSince === undefined ? head : highwayY(note.time, heldSince, height))
+  return { bottom, top: Math.min(bottom - MIN_BAR_HEIGHT, head - barHeight(note.duration, height)) }
 }
 
 export interface TileBounds {
@@ -24,10 +32,29 @@ export interface TileBounds {
   bottom: number
 }
 
-// Later tiles are painted on top. Use the same order for overlapping short notes.
-export function tileAt<T extends TileBounds>(tiles: readonly T[], x: number, y: number): T | undefined {
+export function tileAt<T extends TileBounds>(
+  tiles: readonly T[], x: number, y: number, height: number, minSize: number,
+): T | undefined {
+  let nearest: T | undefined
+  let bestDistance = Infinity
   for (let i = tiles.length - 1; i >= 0; i--) {
     const tile = tiles[i]
-    if (x >= tile.x && x <= tile.x + tile.w && y >= tile.top && y <= tile.bottom) return tile
+    const top = Math.max(0, tile.top)
+    const bottom = Math.min(height, tile.bottom)
+    if (bottom <= top) continue
+    const dx = Math.max(tile.x - x, 0, x - tile.x - tile.w)
+    const dy = Math.max(top - y, 0, y - bottom)
+    if (dx === 0 && dy === 0) return tile
+    if (dx > Math.max(0, (minSize - tile.w) / 2)) continue
+    // Slide a short target inward at the viewport edges to keep its whole hit area usable.
+    const hitHeight = Math.min(height, Math.max(minSize, bottom - top))
+    const hitTop = Math.max(0, Math.min(height - hitHeight, (top + bottom - hitHeight) / 2))
+    if (y < hitTop || y > hitTop + hitHeight) continue
+    const distance = dx * dx + dy * dy
+    if (distance < bestDistance) {
+      bestDistance = distance
+      nearest = tile
+    }
   }
+  return nearest
 }

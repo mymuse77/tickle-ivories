@@ -22,13 +22,13 @@ export const instrument = {
   noteOn(midi: number, velocity: number, source: NoteSource): void {
     if (midi < MIDI_MIN || midi > MIDI_MAX) return
     if (!audio.ready) void audio.init()
-    audio.noteOn(midi, velocity)
+    audio.noteOn(midi, velocity, source)
     emit({ type: 'on', midi, velocity, source, time: performance.now() })
   },
 
   noteOff(midi: number, source: NoteSource): void {
     if (midi < MIDI_MIN || midi > MIDI_MAX) return
-    audio.noteOff(midi)
+    audio.noteOff(midi, source)
     emit({ type: 'off', midi, velocity: 0, source, time: performance.now() })
   },
 

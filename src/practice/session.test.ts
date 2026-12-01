@@ -60,43 +60,82 @@ function makeSession(specs: NoteSpec[], mode: PracticeMode, duration?: number) {
   return { session, now, calls }
 }
 
-describe('touch tiles', () => {
-  it('sounds each tapped tile immediately, with its own pitch, duration and velocity', () => {
-    const { session, calls } = makeSession([
-      { midi: 60, time: 1 }, { midi: 64, time: 1 }, { midi: 60, time: 1.1 }, { midi: 70, time: 4 },
-    ], 'touch')
+describe('touch bars', () => {
+  it('articulates on contact and lift, even for overlapping fingers on the same pitch', () => {
+    const { session, calls, now } = makeSession([
+      { midi: 60, time: 1 }, { midi: 64, time: 1 }, { midi: 60, time: 1.1, duration: 1.8 }, { midi: 70, time: 4 },
+    ], 'touch', 5)
+    const events: string[] = []
+    session.on((e) => { if (e.type === 'touchDown' || e.type === 'touchUp') events.push(`${e.type}:${e.index}`) })
     session.seek(0)
     session.setRate(0.5)
-    expect(session.tapNote(2)).toBe(false)
+    expect(session.pressTouch(10, 2)).toBe(false)
     session.play()
     expect([...session.touchTargets()]).toEqual([0, 1, 2])
-    expect([2, 2, 1, 0, 3].map((i) => session.tapNote(i))).toEqual([true, false, true, true, false])
-    expect(calls).toEqual([60, 64, 60].map((midi) => ({ midi, at: 0, dur: 0.8, vel: 0.8 })))
-    expect(session.stats).toMatchObject({ correct: 3, maxCombo: 3 })
+    expect(session.pressTouch(10, 2)).toBe(true)
+    expect(session.pressTouch(11, 2)).toBe(false)
+    expect(session.pressTouch(10, 1)).toBe(false)
+    expect(session.pressTouch(11, 1)).toBe(true)
+    expect(session.pressTouch(12, 0)).toBe(true)
+    expect(session.pressTouch(13, 3)).toBe(false)
     expect([...session.touchTargets()]).toEqual([])
+    session.releaseTouch(12)
+    session.releaseTouch(12)
+    run(session, now, 4.2) // The short 64 can still be held past its written duration.
+    expect([...session.heldTouches].map((h) => h.index)).toEqual([2, 1])
+    session.releaseTouch(11)
+    session.releaseTouch(10)
+    expect(events).toEqual(['touchDown:2', 'touchDown:1', 'touchDown:0', 'touchUp:0', 'touchUp:1', 'touchUp:2'])
+    expect(calls).toEqual([]) // No scheduled note-off can interrupt a held finger.
+    expect(session.stats).toMatchObject({ correct: 3, maxCombo: 3 })
   })
 
-  it('expires tiles, drops the combo and re-arms only the current loop', () => {
+  it('expires bars, drops the combo and re-arms only the current loop', () => {
     const { session, now } = makeSession([
       { midi: 48, time: 0.9 }, { midi: 60, time: 1 }, { midi: 64, time: 1.95 }, { midi: 67, time: 2 },
     ], 'touch', 3)
     session.setLoop(1, 2)
     session.play()
     expect([...session.touchTargets()]).toEqual([1, 2])
-    expect(session.tapNote(0)).toBe(false)
-    expect(session.tapNote(3)).toBe(false)
+    expect(session.pressTouch(5, 0)).toBe(false)
+    expect(session.pressTouch(5, 3)).toBe(false)
     run(session, now, 0.3)
-    expect(session.tapNote(1)).toBe(false)
+    expect(session.pressTouch(5, 1)).toBe(false)
     expect(session.stats.missed).toBe(1)
     run(session, now, 1.02)
     expect(session.stats.missed).toBe(2)
-    expect(session.tapNote(1)).toBe(true)
+    expect(session.pressTouch(5, 1)).toBe(true)
     session.pause()
-    expect(session.tapNote(2)).toBe(false)
+    expect(session.pressTouch(5, 2)).toBe(false)
     session.setMode('listen')
     session.play()
-    expect(session.tapNote(2)).toBe(false)
+    expect(session.pressTouch(5, 2)).toBe(false)
   })
+
+  it.each(['pause', 'seek', 'restart', 'mode', 'loop', 'finish', 'dispose'] as const)(
+    'releases every held finger once on %s, even if the browser later sends pointerup', (action) => {
+      const { session, now } = makeSession([{ midi: 60, time: 0 }, { midi: 64, time: 0 }], 'touch', 1)
+      const lifted: number[] = []
+      session.on((e) => { if (e.type === 'touchUp') lifted.push(e.index) })
+      session.seek(0)
+      session.play()
+      session.pressTouch(1, 0)
+      session.pressTouch(2, 1)
+      switch (action) {
+        case 'pause': session.pause(); break
+        case 'seek': session.seek(0.3); break
+        case 'restart': session.restart(); break
+        case 'mode': session.setMode('listen'); break
+        case 'loop': session.setLoop(0, 0.5); run(session, now, 0.52); break
+        case 'finish': run(session, now, 1.7); break
+        case 'dispose': session.dispose(); break
+      }
+      expect([...session.heldTouches]).toEqual([])
+      session.releaseTouch(1)
+      session.releaseTouch(2)
+      expect(lifted).toEqual([0, 1])
+    },
+  )
 })
 
 describe('autoplay', () => {

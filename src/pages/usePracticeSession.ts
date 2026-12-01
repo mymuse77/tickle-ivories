@@ -70,33 +70,49 @@ export function usePracticeSession(song: Song) {
       else session.play()
     }
 
+    let statsDirty = false
     const unsubscribeSession = session.on((e) => {
-      if (e.type === 'seek' || e.type === 'state' || e.type === 'stats') {
+      if (e.type === 'touchDown' || e.type === 'touchUp') {
+        const { midi, velocity } = session.notes[e.index]
+        const owner = `touch:${e.index}`
+        if (e.type === 'touchDown') {
+          audio.noteOn(midi, velocity, owner)
+          keyLights.hold(midi, owner, session.hands[e.index])
+        } else {
+          audio.noteOff(midi, owner)
+          keyLights.unhold(midi, owner)
+        }
+      } else if (e.type === 'stats') {
+        // Publish the HUD with the transport. Audio and canvas feedback run on the input/frame path.
+        statsDirty = true
+      } else if (e.type === 'seek' || e.type === 'state') {
         if (e.type === 'seek' || session.mode !== 'listen') autoLights.clear()
         setUi(snap(session))
       }
     })
     const interval = setInterval(() => {
-      setUi((prev) => (Math.abs(prev.time - session.time) < 0.05 ? prev : snap(session)))
+      const dirty = statsDirty
+      statsDirty = false
+      setUi((prev) => (!dirty && Math.abs(prev.time - session.time) < 0.05 ? prev : snap(session)))
     }, 100)
     const unsubscribeFrame = frameLoop.subscribe(() => {
       session.update()
-      autoLights.sync(session.time)
+      if (session.mode === 'listen') autoLights.sync(session.time)
     })
     const detachKeyboard = attachComputerKeyboard()
     const unsubscribeInstrument = instrument.subscribe((e) => {
       if (e.type === 'on') {
         const r = session.noteOn(e.midi)
         if (r.result === 'hit') {
-          keyLights.hold(e.midi, 'user', session.hands[r.index])
+          keyLights.hold(e.midi, e.source, session.hands[r.index])
         } else if (r.result === 'wrong') {
-          keyLights.hold(e.midi, 'user', 'bad')
+          keyLights.hold(e.midi, e.source, 'bad')
           keyLights.flash(e.midi, 'bad')
         } else {
-          keyLights.hold(e.midi, 'user', e.midi >= 60 ? 'rh' : 'lh')
+          keyLights.hold(e.midi, e.source, e.midi >= 60 ? 'rh' : 'lh')
         }
       } else {
-        keyLights.unhold(e.midi, 'user')
+        keyLights.unhold(e.midi, e.source)
       }
     })
     const onSpace = (e: KeyboardEvent) => {
@@ -112,6 +128,7 @@ export function usePracticeSession(song: Song) {
     document.addEventListener('visibilitychange', onVisibility)
 
     return () => {
+      session.dispose()
       unsubscribeSession()
       clearInterval(interval)
       unsubscribeFrame()
@@ -121,7 +138,6 @@ export function usePracticeSession(song: Song) {
       document.removeEventListener('visibilitychange', onVisibility)
       autoLights.clear()
       keyLights.clear()
-      session.dispose()
       if (import.meta.env.DEV) {
         delete (window as unknown as { __tiSession?: PracticeSession }).__tiSession
       }
