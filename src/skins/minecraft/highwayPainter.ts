@@ -1,14 +1,13 @@
 import { NOTE_HIT, NOTE_MISSED } from '@/practice/session'
 import { mix, withAlpha } from '../color'
-import type { HighwayPaintInput } from '../types'
+import type { HighwayGroundInput, HighwayPaintInput } from '../types'
 import { tilePattern } from './textures'
 import { paintCombo } from '../comboPainter'
 
 const ROW_H = 48
 const SHADE = [0, 0, 0.12, 0.22, 0.3, 0.36]
 
-export function paintHighway(input: HighwayPaintInput): void {
-  const { ctx, width, height, layout, nowMs, colors, notes, columns, sparks, ripples, edges, waiting, loop } = input
+export function paintGround({ ctx, width, height, layout, colors, laneCount = 0 }: HighwayGroundInput): void {
   ctx.imageSmoothingEnabled = false
 
   ctx.fillStyle = tilePattern(ctx, 'deepslate', 3)
@@ -44,11 +43,18 @@ export function paintHighway(input: HighwayPaintInput): void {
     if (!k.black && k.midi % 12 === 0) ctx.fillRect(Math.round(k.x), 0, 2, height)
   }
 
-  // light columns: four quantised stacked bands
-  const laneCount = input.laneCount ?? 0
   for (let lane = 1; lane < laneCount; lane++) {
     ctx.fillRect(Math.round(width * lane / laneCount), 0, 2, height)
   }
+}
+
+export function paintHighway(input: HighwayPaintInput): void {
+  const { ctx, width, height, nowMs, colors, notes, columns, sparks, ripples, edges, waiting, loop } = input
+  ctx.imageSmoothingEnabled = false
+  if (input.backdrop) ctx.drawImage(input.backdrop, 0, 0, width, height)
+  else paintGround(input)
+
+  // light columns: four quantised stacked bands
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   const BANDS = [0.3, 0.18, 0.09, 0.04]

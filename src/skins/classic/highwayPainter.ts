@@ -1,15 +1,13 @@
 import { NOTE_HIT, NOTE_MISSED } from '@/practice/session'
 import { darken, lighten, mix, withAlpha } from '../color'
-import type { HighwayPaintInput } from '../types'
+import type { HighwayGroundInput, HighwayPaintInput } from '../types'
 import { paintCombo } from '../comboPainter'
 
 const GROUND_TOP = '#0a0c11'
 const GROUND_BOTTOM = '#11141c'
 const WINDOW_MS = 900
 
-export function paintHighway(input: HighwayPaintInput): void {
-  const { ctx, width, height, layout, nowMs, colors, notes, columns, sparks, ripples, edges, waiting, loop } = input
-
+export function paintGround({ ctx, width, height, layout, colors, laneCount = 0 }: HighwayGroundInput): void {
   const ground = ctx.createLinearGradient(0, 0, 0, height)
   ground.addColorStop(0, GROUND_TOP)
   ground.addColorStop(1, GROUND_BOTTOM)
@@ -56,10 +54,16 @@ export function paintHighway(input: HighwayPaintInput): void {
   }
 
   ctx.fillStyle = withAlpha(colors.line, 0.75)
-  const laneCount = input.laneCount ?? 0
   for (let lane = 1; lane < laneCount; lane++) {
     ctx.fillRect(Math.round(width * lane / laneCount), 0, 1, height)
   }
+}
+
+export function paintHighway(input: HighwayPaintInput): void {
+  const { ctx, width, height, nowMs, colors, notes, columns, sparks, ripples, edges, waiting, loop, laneCount } = input
+  if (input.backdrop) ctx.drawImage(input.backdrop, 0, 0, width, height)
+  else paintGround(input)
+
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   for (const c of columns) {

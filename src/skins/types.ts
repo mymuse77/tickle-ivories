@@ -70,15 +70,19 @@ export interface EdgeMarker {
   hand: Hand
 }
 
-export interface HighwayPaintInput {
+export interface HighwayGroundInput {
   ctx: CanvasRenderingContext2D
   width: number
   height: number
   layout?: KeyboardLayout
   laneCount?: number
+  colors: SkinColors
+}
+
+export interface HighwayPaintInput extends HighwayGroundInput {
+  backdrop?: HTMLCanvasElement
   combo?: ComboFrame
   nowMs: number
-  colors: SkinColors
   notes: HighwayNote[]
   columns: LightColumn[]
   sparks: Spark[]
@@ -92,5 +96,6 @@ export interface Skin {
   id: SkinId
   name: string
   paintKeyboard(input: KeyboardPaintInput): void
+  paintGround(input: HighwayGroundInput): void
   paintHighway(input: HighwayPaintInput): void
 }

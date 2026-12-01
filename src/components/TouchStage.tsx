@@ -8,7 +8,7 @@ import { NOTE_HIT, NOTE_PENDING, type PracticeSession } from '@/practice/session
 import { arrangeTouchLanes, tileAt, touchBar } from '@/practice/touchBoard'
 import { getSkin } from '@/skins'
 import { readSkinColors } from '@/skins/colors'
-import type { HighwayNote } from '@/skins/types'
+import type { HighwayNote, SkinColors } from '@/skins/types'
 import { useSettings } from '@/state/settings'
 
 interface Tile extends HighwayNote {
@@ -22,6 +22,8 @@ export function TouchStage({ session }: { session: PracticeSession }) {
   useEffect(() => {
     const canvas = canvasRef.current!
     const ctx = canvas.getContext('2d')!
+    const backdrop = document.createElement('canvas')
+    const groundCtx = backdrop.getContext('2d', { alpha: false })!
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const visible: Tile[] = []
     const targets: Tile[] = []
@@ -34,6 +36,7 @@ export function TouchStage({ session }: { session: PracticeSession }) {
     let lastFrame = 0
     let lastTime = NaN
     let lastSkin = ''
+    let lastColors: SkinColors | undefined
     const resize = new ResizeObserver(([entry]) => {
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       width = entry.contentRect.width
@@ -41,10 +44,14 @@ export function TouchStage({ session }: { session: PracticeSession }) {
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      backdrop.width = canvas.width
+      backdrop.height = canvas.height
+      groundCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
       targets.length = visible.length = 0
       fx = new HighwayFx()
       comboFx = new ComboFx()
       lastTime = NaN
+      lastSkin = ''
     })
     resize.observe(canvas)
 
@@ -114,17 +121,23 @@ export function TouchStage({ session }: { session: PracticeSession }) {
       lastFrame = now
       const t = session.time
       const skin = useSettings.getState().skin
+      const colors = readSkinColors()
+      const redrawGround = skin !== lastSkin || colors !== lastColors
       const combo = comboFx.frame(now, reducedMotion.matches)
-      if (!session.playing && !hadFx && !combo && !drewCombo && t === lastTime && skin === lastSkin) return
+      if (!session.playing && !hadFx && !combo && !drewCombo && t === lastTime && !redrawGround) return
       drewCombo = !!combo
       lastTime = t
-      lastSkin = skin
+      const painter = getSkin(skin)
+      if (redrawGround) {
+        painter.paintGround({ ctx: groundCtx, width, height, laneCount: count, colors })
+        lastSkin = skin
+        lastColors = colors
+      }
       targets.length = visible.length = 0
       for (const { index, startedAt } of session.heldTouches) appendBar(index, t, startedAt)
       for (const index of session.touchTargets(t)) appendBar(index, t)
-      const colors = readSkinColors()
-      getSkin(skin).paintHighway({
-        ctx, width, height, laneCount: count, nowMs: reducedMotion.matches ? 0 : now,
+      painter.paintHighway({
+        ctx, width, height, backdrop, laneCount: count, nowMs: reducedMotion.matches ? 0 : now,
         colors, combo, notes: visible, columns: fx.columns, sparks: fx.sparks, ripples: fx.ripples,
         edges: [], waiting: false,
       })
@@ -150,6 +163,7 @@ export function TouchStage({ session }: { session: PracticeSession }) {
       unsubscribe()
       stopFrame()
       releaseAll()
+      backdrop.width = 0
     }
   }, [session, lanes, count])
 
