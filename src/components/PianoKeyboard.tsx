@@ -8,6 +8,7 @@ import { keyLights } from '@/instrument/keyLights'
 import { useOctaveShift } from '@/instrument/computerKeyboard'
 import { getSkin } from '@/skins'
 import { readSkinColors } from '@/skins/colors'
+import type { Hand } from '@/songs/hands'
 import { useSettings } from '@/state/settings'
 
 const FELT_H = 5
@@ -17,20 +18,23 @@ interface Props {
   low: number
   high: number
   height?: number | null
+  waitingKeys?: ReadonlyMap<number, Hand>
   onRangeChange?(r: KeyRange): void
   className?: string
 }
 
-export function PianoKeyboard({ low, high, height, onRangeChange, className = '' }: Props) {
+export function PianoKeyboard({ low, high, height, waitingKeys, onRangeChange, className = '' }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rangeRef = useRef({ low, high })
+  const waitingKeysRef = useRef(waitingKeys)
   const viewRef = useRef({ w: 0, h: 0, layout: null as KeyboardLayout | null, sig: '' })
   const [pointers] = useState(() => new PianoPointers(
     (midi) => instrument.noteOn(midi, VELOCITY, 'pointer'),
     (midi) => instrument.noteOff(midi, 'pointer'),
   ))
   rangeRef.current = { low, high }
+  waitingKeysRef.current = waitingKeys
 
   useEffect(() => {
     const release = () => pointers.clear()
@@ -72,6 +76,7 @@ export function PianoKeyboard({ low, high, height, onRangeChange, className = ''
     const canvas = canvasRef.current!
     const view = viewRef.current
     let wasAnimating = false
+    let lastWaitingKeys: Props['waitingKeys']
     return frameLoop.subscribe((now) => {
       const { w, h } = view
       if (!w || !h) return
@@ -80,8 +85,10 @@ export function PianoKeyboard({ low, high, height, onRangeChange, className = ''
       const { low, high } = rangeRef.current
       const sig = `${w}x${h}|${low}-${high}|${skin}|${showKeyHints}|${shift}|${keyLights.version}`
       const animating = keyLights.animating(now)
-      if (sig === view.sig && !animating && !wasAnimating) return
+      const waitingKeys = waitingKeysRef.current
+      if (sig === view.sig && waitingKeys === lastWaitingKeys && !animating && !wasAnimating) return
       wasAnimating = animating
+      lastWaitingKeys = waitingKeys
       view.sig = sig
       if (!view.layout || view.layout.low !== low || view.layout.high !== high) {
         view.layout = computeLayout(low, high, w)
@@ -95,6 +102,7 @@ export function PianoKeyboard({ low, high, height, onRangeChange, className = ''
         colors: readSkinColors(),
         hints: showKeyHints,
         octaveShift: shift,
+        waitingKeys,
       })
     })
   }, [])

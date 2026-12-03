@@ -36,13 +36,6 @@ export function keyHintForMidi(midi: number, shift: number): string | undefined 
   return undefined
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA'
-}
-
 export function attachComputerKeyboard(): () => void {
   const heldByCode = new Map<string, number>()
 
@@ -52,8 +45,13 @@ export function attachComputerKeyboard(): () => void {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return
+    if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+    const target = e.target
+    if (target instanceof HTMLElement && (
+      target.isContentEditable || target.closest('input:not([type="range"]), select, textarea')
+    )) return
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      if (target instanceof HTMLInputElement && target.type === 'range') return
       const delta = e.code === 'ArrowLeft' ? -1 : 1
       const next = Math.min(MAX_SHIFT, Math.max(MIN_SHIFT, useOctaveShift.getState().shift + delta))
       if (next !== useOctaveShift.getState().shift) useOctaveShift.setState({ shift: next })

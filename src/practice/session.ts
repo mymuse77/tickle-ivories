@@ -4,6 +4,7 @@ import { SongClock } from './clock'
 import { HIGHWAY_WINDOW } from './highwayLayout'
 
 export type PracticeMode = 'wait' | 'follow' | 'listen' | 'touch'
+export type TouchTiming = 'perfect' | 'early' | 'late'
 
 export const NOTE_PENDING = 0
 export const NOTE_HIT = 1
@@ -12,10 +13,19 @@ export const LEAD_IN = 1.5
 export const HIT_WINDOW = 0.18 // real seconds
 export const EARLY_WINDOW = 0.25 // real seconds, wait mode
 export const CHORD_EPS = 0.04 // song seconds
+export const MIN_LOOP_DURATION = 0.5
 
 const AUTOPLAY_LOOKAHEAD = 0.1
 const STALL_GAP = 0.25
 const TAIL = 0.6
+const NOTE_HELD = 3
+const TOUCH_PERFECT_WINDOW = 0.065 // real seconds
+const HOLD_RELEASE_WINDOW = 0.09 // real seconds
+const MIN_TOUCH_HOLD = 0.6 // song seconds
+const NO_WAITING_KEYS: ReadonlyMap<number, Hand> = new Map()
+
+// The piano's string IDs already own their audio. Stage contacts use numeric IDs.
+type TouchId = number | string
 
 export interface SessionDeps {
   now: () => number
@@ -25,9 +35,11 @@ export interface SessionDeps {
 
 export type SessionEvent =
   | { type: 'auto'; index: number }
-  | { type: 'touchDown' | 'touchUp'; index: number }
+  | { type: 'touchDown'; index: number; contact: TouchId; timing: TouchTiming }
+  | { type: 'touchUp'; index: number; contact: TouchId }
+  | { type: 'touchComplete'; index: number }
   | { type: 'hit'; index: number }
-  | { type: 'miss'; index: number }
+  | { type: 'miss'; index: number; droppedHold?: boolean }
   | { type: 'wrong'; midi: number }
   | { type: 'state' }
   | { type: 'stats' }
@@ -40,6 +52,12 @@ export interface SessionStats {
   combo: number
   maxCombo: number
   accuracy: number
+}
+
+export interface TroubleNote {
+  midi: number
+  count: number
+  firstTime: number
 }
 
 export type NoteOnResult =
@@ -64,7 +82,6 @@ interface Group {
   time: number
   start: number
   end: number // [start, end) into notes
-  required: number[] // distinct midis
 }
 
 export class PracticeSession {
@@ -78,15 +95,14 @@ export class PracticeSession {
   private autoCursor = 0
   private missCursor = 0
   private groupCursor = 0
-  private pressed = new Set<number>()
-  private touches = new Map<number, { index: number; startedAt: number }>()
+  private touches = new Map<TouchId, { index: number; endAt: number | null }>()
   private playingFlag = false
   private waitingFlag = false
   private finishedFlag = false
   private loopValue: { a: number; b: number } | null = null
   private carry: { index: number; midi: number; deadline: number }[] = []
   private counts = { correct: 0, wrong: 0, missed: 0, combo: 0, maxCombo: 0 }
-  private troubleMap = new Map<number, number>()
+  private troubleMap = new Map<number, TroubleNote>()
   private elapsedSec = 0
   private lastWall = 0
   private lastSongTime = -LEAD_IN
@@ -103,9 +119,8 @@ export class PracticeSession {
       const last = this.groups[this.groups.length - 1]
       if (last && n.time - last.time <= CHORD_EPS) {
         last.end = i + 1
-        if (!last.required.includes(n.midi)) last.required.push(n.midi)
       } else {
-        this.groups.push({ time: n.time, start: i, end: i + 1, required: [n.midi] })
+        this.groups.push({ time: n.time, start: i, end: i + 1 })
       }
     }
     this.clock = new SongClock(deps.now)
@@ -133,6 +148,17 @@ export class PracticeSession {
     return this.waitingFlag
   }
 
+  get waitingKeys(): ReadonlyMap<number, Hand> {
+    const group = this.groups[this.groupCursor]
+    if (!this.playingFlag || !this.waitingFlag || !group) return NO_WAITING_KEYS
+    const keys = new Map<number, Hand>()
+    for (let i = group.start; i < group.end; i++) {
+      const { midi } = this.notes[i]
+      if (this.states[i] === NOTE_PENDING && !keys.has(midi)) keys.set(midi, this.handsValue[i])
+    }
+    return keys
+  }
+
   get finished(): boolean {
     return this.finishedFlag
   }
@@ -154,22 +180,27 @@ export class PracticeSession {
     return { ...this.counts, accuracy: judged ? this.counts.correct / judged : 1 }
   }
 
-  trouble(): { midi: number; count: number }[] {
-    return [...this.troubleMap.entries()]
-      .map(([midi, count]) => ({ midi, count }))
+  trouble(): TroubleNote[] {
+    return [...this.troubleMap.values()]
       .sort((a, b) => b.count - a.count || a.midi - b.midi)
   }
 
   setMode(m: PracticeMode): void {
     if (m === this.modeValue) return
+    const wasPlaying = this.playingFlag
     this.halt()
     this.modeValue = m
-    this.resetRun()
-    this.emit({ type: 'state' })
+    this.waitingFlag = false
+    this.carry.length = 0
+    this.lastSongTime = this.clock.time
+    this.pointCursors(this.lastSongTime)
+    if (wasPlaying) this.play()
+    else this.emit({ type: 'state' })
   }
 
   setHands(hands: Hand[]): void {
     this.handsValue = hands
+    this.emit({ type: 'state' })
   }
 
   play(): void {
@@ -194,7 +225,6 @@ export class PracticeSession {
     this.lastSongTime = target
     this.lastWall = this.deps.now()
     this.waitingFlag = false
-    this.pressed.clear()
     this.carry.length = 0
     this.resetStatesAfter(target)
     this.pointCursors(target)
@@ -203,10 +233,9 @@ export class PracticeSession {
     this.emit({ type: 'seek' })
   }
 
-  restart(): void {
-    this.seek(-LEAD_IN)
+  restart(from = -LEAD_IN): void {
     this.zeroStats()
-    this.emit({ type: 'state' })
+    this.seek(from)
   }
 
   setRate(r: number): void {
@@ -217,7 +246,7 @@ export class PracticeSession {
   setLoop(a: number, b: number): void {
     const lo = Math.min(this.duration, Math.max(0, a))
     const hi = Math.min(this.duration, Math.max(0, b))
-    if (hi - lo < 0.5) return
+    if (hi - lo < MIN_LOOP_DURATION) return
     this.loopValue = { a: lo, b: hi }
     this.carry.length = 0
     const t = this.clock.time
@@ -235,13 +264,20 @@ export class PracticeSession {
     const wall = this.deps.now()
     const gap = wall - this.lastWall
     if (this.clock.running && gap > STALL_GAP) this.clock.seek(this.lastSongTime)
-    if (this.playingFlag && gap <= STALL_GAP) this.elapsedSec += Math.max(0, gap)
+    if (this.playingFlag && this.modeValue !== 'listen' && gap <= STALL_GAP) {
+      this.elapsedSec += Math.max(0, gap)
+    }
     this.lastWall = wall
     if (!this.playingFlag) return
 
     let t = this.clock.time
     this.lastSongTime = t
     const loop = this.loopValue
+    for (const { index, endAt } of this.touches.values()) {
+      if (endAt !== null && t >= Math.min(endAt, loop?.b ?? Infinity) && this.states[index] === NOTE_HELD) {
+        this.completeTouch(index)
+      }
+    }
     if (loop && t >= loop.b) {
       this.loopJump(loop)
       t = this.clock.time
@@ -250,7 +286,7 @@ export class PracticeSession {
     if (this.waitingFlag) return
 
     if (this.modeValue === 'listen') {
-      const horizon = t + AUTOPLAY_LOOKAHEAD * this.clock.rate
+      const horizon = Math.min(t + AUTOPLAY_LOOKAHEAD * this.clock.rate, loop?.b ?? Infinity)
       while (this.autoCursor < this.notes.length && this.notes[this.autoCursor].time < horizon) {
         const n = this.notes[this.autoCursor]
         const at = Math.max(wall, wall + (n.time - t) / this.clock.rate)
@@ -273,7 +309,7 @@ export class PracticeSession {
           if (wall <= c.deadline) return true
           this.counts.missed++
           this.counts.combo = 0
-          this.addTrouble(c.midi)
+          this.addTrouble(this.notes[c.index])
           this.emit({ type: 'miss', index: c.index })
           this.emit({ type: 'stats' })
           return false
@@ -281,9 +317,9 @@ export class PracticeSession {
       }
     }
 
-    if (this.modeValue === 'wait' && this.groupCursor < this.groups.length) {
-      const g = this.groups[this.groupCursor]
-      if (g.time <= t && (!loop || g.time < loop.b)) {
+    if (this.modeValue === 'wait') {
+      const g = this.nextWaitGroup()
+      if (g && g.time <= t && (!loop || g.time < loop.b)) {
         this.clock.pause()
         this.clock.seek(g.time)
         this.lastSongTime = g.time
@@ -302,12 +338,14 @@ export class PracticeSession {
     }
   }
 
-  noteOn(midi: number): NoteOnResult {
+  noteOn(midi: number, contact = String(midi)): NoteOnResult {
     if (!this.playingFlag || this.finishedFlag || this.modeValue === 'listen') {
       return { result: 'none' }
     }
     const t = this.clock.time
-    return this.modeValue === 'wait' ? this.waitNoteOn(midi, t) : this.followNoteOn(midi, t)
+    return this.modeValue === 'wait'
+      ? this.waitNoteOn(midi, t)
+      : this.followNoteOn(midi, t, this.modeValue === 'touch' ? contact : undefined)
   }
 
   // Only expose notes from this pass, including after a seek into a dense passage.
@@ -323,29 +361,55 @@ export class PracticeSession {
     return this.touches.values()
   }
 
-  pressTouch(pointerId: number, index: number): boolean {
-    if (!this.playing || this.modeValue !== 'touch' || this.touches.has(pointerId)) return false
-    const n = this.notes[index]
-    if (!n || index < this.missCursor || this.states[index] !== NOTE_PENDING) return false
-    const startedAt = this.time
-    const ahead = n.time - startedAt
-    if (ahead < -HIT_WINDOW * this.rate || ahead >= HIGHWAY_WINDOW ||
-        (this.loopValue && n.time >= this.loopValue.b)) return false
-    this.touches.set(pointerId, { index, startedAt })
-    this.emit({ type: 'touchDown', index })
-    this.markHit(index)
+  touchTiming(index: number, t = this.time): TouchTiming | undefined {
+    const error = (t - this.notes[index].time) / this.rate
+    const distance = Math.abs(error)
+    if (distance > HIT_WINDOW) return undefined
+    if (distance <= TOUCH_PERFECT_WINDOW) return 'perfect'
+    return error < 0 ? 'early' : 'late'
+  }
+
+  touchEnd(index: number): number | null {
+    const { time, duration } = this.notes[index]
+    const sustain = Math.min(duration, (this.loopValue?.b ?? Infinity) - time)
+    return sustain >= MIN_TOUCH_HOLD ? time + sustain : null
+  }
+
+  pressTouch(contact: TouchId, index: number, t = this.time): boolean {
+    if (!this.playing || this.modeValue !== 'touch' || this.touches.has(contact)) return false
+    const note = this.notes[index]
+    const b = this.loopValue?.b ?? Infinity
+    if (!note || index < this.missCursor || this.states[index] !== NOTE_PENDING || t >= b || note.time >= b) return false
+    const timing = this.touchTiming(index, t)
+    if (!timing) return false
+    const endAt = this.touchEnd(index)
+    this.touches.set(contact, { index, endAt })
+    if (endAt !== null) this.states[index] = NOTE_HELD
+    this.emit({ type: 'touchDown', index, contact, timing })
+    if (endAt === null) this.markHit(index)
     return true
   }
 
-  releaseTouch(pointerId: number): void {
-    const touch = this.touches.get(pointerId)
+  releaseTouch(contact: TouchId, cancelled = false): void {
+    const touch = this.touches.get(contact)
     if (!touch) return
-    this.touches.delete(pointerId)
-    this.emit({ type: 'touchUp', index: touch.index })
+    const { index, endAt } = touch
+    this.touches.delete(contact)
+    this.emit({ type: 'touchUp', index, contact })
+    if (endAt === null || this.states[index] !== NOTE_HELD) return
+    const end = Math.min(endAt, this.loopValue?.b ?? Infinity)
+    if (cancelled) {
+      this.states[index] = NOTE_PENDING
+      this.missCursor = Math.min(index, this.missCursor)
+    } else if (this.time >= end - HOLD_RELEASE_WINDOW * this.rate) {
+      this.completeTouch(index)
+    } else {
+      this.markMissed(index, true)
+    }
   }
 
   releaseTouches(): void {
-    for (const pointerId of this.touches.keys()) this.releaseTouch(pointerId)
+    for (const contact of this.touches.keys()) this.releaseTouch(contact, true)
   }
 
   on(fn: Listener): () => void {
@@ -358,7 +422,7 @@ export class PracticeSession {
     this.listeners.clear()
   }
 
-  private followNoteOn(midi: number, t: number): NoteOnResult {
+  private followNoteOn(midi: number, t: number, contact?: string): NoteOnResult {
     const wall = this.deps.now()
     let ci = -1
     for (let k = 0; k < this.carry.length; k++) {
@@ -400,65 +464,71 @@ export class PracticeSession {
       }
     }
     if (best >= 0) {
+      if (contact !== undefined) {
+        return this.pressTouch(contact, best, t) ? { result: 'hit', index: best } : { result: 'none' }
+      }
       this.markHit(best)
       return { result: 'hit', index: best }
     }
     this.counts.wrong++
     this.counts.combo = 0
-    if (blamed) this.addTrouble(blamed.midi)
+    if (blamed) this.addTrouble(blamed)
     this.emit({ type: 'wrong', midi })
     this.emit({ type: 'stats' })
     return { result: 'wrong' }
   }
 
   private waitNoteOn(midi: number, t: number): NoteOnResult {
-    const g = this.groupCursor < this.groups.length ? this.groups[this.groupCursor] : null
-    if (!g) return { result: 'none' }
+    const g = this.nextWaitGroup()
+    if (!g || (this.loopValue && g.time >= this.loopValue.b)) return { result: 'none' }
     const active = this.waitingFlag || t >= g.time - EARLY_WINDOW * this.clock.rate
-    const required = g.required.includes(midi)
-    if (active && required && !this.pressed.has(midi)) {
-      this.pressed.add(midi)
-      let first = -1
-      let marked = 0
-      for (let i = g.start; i < g.end; i++) {
-        if (this.notes[i].midi === midi && this.states[i] === NOTE_PENDING) {
-          this.states[i] = NOTE_HIT
-          this.counts.correct++
-          marked++
-          if (first < 0) first = i
-          this.emit({ type: 'hit', index: i })
-        }
+    let first = -1
+    let marked = 0
+    let belongsToGroup = false
+    let blamed: SongNote | undefined
+    for (let i = g.start; i < g.end; i++) {
+      const note = this.notes[i]
+      if (note.midi === midi) {
+        belongsToGroup = true
+        if (!active || this.states[i] !== NOTE_PENDING) continue
+        this.states[i] = NOTE_HIT
+        this.counts.correct++
+        marked++
+        if (first < 0) first = i
+        this.emit({ type: 'hit', index: i })
+      } else if (this.states[i] === NOTE_PENDING && (
+        !blamed || Math.abs(note.midi - midi) < Math.abs(blamed.midi - midi)
+      )) {
+        blamed = note
       }
+    }
+    if (marked) {
       this.bumpCombo(marked)
       this.emit({ type: 'stats' })
-      if (this.pressed.size >= g.required.length) {
-        this.groupCursor++
-        this.pressed.clear()
-        if (this.waitingFlag) {
-          this.waitingFlag = false
-          this.clock.start()
-          this.emit({ type: 'state' })
-        }
+      if (this.nextWaitGroup() !== g && this.waitingFlag) {
+        this.waitingFlag = false
+        this.clock.start()
+        this.emit({ type: 'state' })
       }
       return { result: 'hit', index: first }
     }
-    if (required) return { result: 'none' }
+    if (belongsToGroup) return { result: 'none' }
     this.counts.wrong++
     this.counts.combo = 0
-    let blame = g.required[0]
-    let bestD = Infinity
-    for (const p of g.required) {
-      if (this.pressed.has(p)) continue
-      const d = Math.abs(p - midi)
-      if (d < bestD) {
-        bestD = d
-        blame = p
-      }
-    }
-    this.addTrouble(blame)
+    if (blamed) this.addTrouble(blamed)
     this.emit({ type: 'wrong', midi })
     this.emit({ type: 'stats' })
     return { result: 'wrong' }
+  }
+
+  private nextWaitGroup(): Group | undefined {
+    while (this.groupCursor < this.groups.length) {
+      const group = this.groups[this.groupCursor]
+      for (let i = group.start; i < group.end; i++) {
+        if (this.states[i] === NOTE_PENDING) return group
+      }
+      this.groupCursor++
+    }
   }
 
   private loopJump(loop: { a: number; b: number }): void {
@@ -484,17 +554,21 @@ export class PracticeSession {
     this.resetStatesAfter(loop.a)
     this.clock.seek(loop.a)
     this.waitingFlag = false
-    this.pressed.clear()
     this.pointCursors(loop.a)
     this.emit({ type: 'seek' })
   }
 
-  private markMissed(i: number): void {
+  private completeTouch(index: number): void {
+    this.markHit(index)
+    this.emit({ type: 'touchComplete', index })
+  }
+
+  private markMissed(i: number, droppedHold?: boolean): void {
     this.states[i] = NOTE_MISSED
     this.counts.missed++
     this.counts.combo = 0
-    this.addTrouble(this.notes[i].midi)
-    this.emit({ type: 'miss', index: i })
+    this.addTrouble(this.notes[i])
+    this.emit({ type: 'miss', index: i, droppedHold })
     this.emit({ type: 'stats' })
   }
 
@@ -511,8 +585,13 @@ export class PracticeSession {
     this.counts.maxCombo = Math.max(this.counts.maxCombo, this.counts.combo)
   }
 
-  private addTrouble(midi: number): void {
-    this.troubleMap.set(midi, (this.troubleMap.get(midi) ?? 0) + 1)
+  private addTrouble({ midi, time }: SongNote): void {
+    const prior = this.troubleMap.get(midi)
+    this.troubleMap.set(midi, {
+      midi,
+      count: (prior?.count ?? 0) + 1,
+      firstTime: Math.min(prior?.firstTime ?? time, time),
+    })
   }
 
   private resetStatesAfter(t: number): void {
@@ -531,18 +610,6 @@ export class PracticeSession {
     this.playingFlag = false
     this.releaseTouches()
     this.deps.stopSound()
-  }
-
-  private resetRun(): void {
-    this.states.fill(NOTE_PENDING)
-    this.clock.seek(-LEAD_IN)
-    this.lastSongTime = -LEAD_IN
-    this.autoCursor = this.missCursor = this.groupCursor = 0
-    this.waitingFlag = false
-    this.pressed.clear()
-    this.carry.length = 0
-    this.finishedFlag = false
-    this.zeroStats()
   }
 
   private zeroStats(): void {

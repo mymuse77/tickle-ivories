@@ -9,12 +9,13 @@ import { PracticeSettings } from '@/components/PracticeSettings'
 import { PianoKeyboard } from '@/components/PianoKeyboard'
 import { RangeBar } from '@/components/RangeBar'
 import { ResultPanel } from '@/components/ResultPanel'
+import { WaitPrompt } from '@/components/WaitPrompt'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Segmented'
 import { Slider } from '@/components/ui/Slider'
 import { formatDuration } from '@/lib/format'
 import { fitRange, FULL_RANGE } from '@/lib/keyRange'
-import { LEAD_IN, type PracticeMode } from '@/practice/session'
+import { LEAD_IN, MIN_LOOP_DURATION, type PracticeMode } from '@/practice/session'
 import { useLibrary } from '@/songs/library'
 import type { Song } from '@/songs/types'
 import { useKeyboardPrefs, useSettings } from '@/state/settings'
@@ -52,6 +53,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
   const setPracticeMode = useSettings((s) => s.setPracticeMode)
   const [dismissed, setDismissed] = useState(false)
   const [timingOpen, setTimingOpen] = useState(false)
+  const playButton = useRef<HTMLButtonElement>(null)
   const timingRef = useRef<HTMLDivElement>(null)
   const timingButton = useRef<HTMLButtonElement>(null)
   const wasFinished = useRef(false)
@@ -68,6 +70,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
   }, [song])
 
   const range = keyboard.range ?? (matchMedia('(pointer: coarse)').matches && fit ? fit : FULL_RANGE)
+  const position = Math.max(0, Math.min(ui.time, ui.duration))
   const speed = ui.rate
   const applySpeed = (v: number) => {
     useSettings.getState().setSpeed(v)
@@ -85,20 +88,34 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
     if (l.on && l.a !== null && l.b !== null) session.setLoop(l.a, l.b)
     else session.clearLoop()
   }
-  const loopReady = loop.a !== null && loop.b !== null && loop.b - loop.a >= 0.5
+  const clearLoop = () => applyLoop({ a: null, b: null, on: false })
+  const restartSong = () => {
+    clearLoop()
+    session.restart()
+  }
+  const reviewSection = (time: number) => {
+    const context = 2
+    const a = Math.max(0, time - context)
+    const b = Math.min(ui.duration, time + context)
+    setTimingOpen(false)
+    session.restart(a)
+    applyLoop({ a, b, on: true })
+    playButton.current?.focus()
+  }
+  const loopReady = loop.a !== null && loop.b !== null && loop.b - loop.a >= MIN_LOOP_DURATION
   const setA = () => {
-    const t = Math.max(0, ui.time)
+    const t = Math.max(0, Math.min(session.time, session.duration))
     const b = loop.b !== null && t >= loop.b ? null : loop.b
-    applyLoop({ a: t, b, on: b !== null && b - t >= 0.5 })
+    applyLoop({ a: t, b, on: b !== null && b - t >= MIN_LOOP_DURATION })
   }
   const setB = () => {
-    const t = Math.max(0, ui.time)
+    const t = Math.max(0, Math.min(session.time, session.duration))
     if (loop.a !== null && t <= loop.a) {
       setBBad(true)
       window.setTimeout(() => setBBad(false), 600)
       return
     }
-    applyLoop({ a: loop.a, b: t, on: loop.a !== null && t - loop.a >= 0.5 })
+    applyLoop({ a: loop.a, b: t, on: loop.a !== null && t - loop.a >= MIN_LOOP_DURATION })
   }
 
   useEffect(() => {
@@ -138,8 +155,9 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
   }
 
   const meta = `${song.source === 'builtin' ? '内置' : '上传'}${song.bpm ? ` · ${song.bpm} BPM` : ''} · ${song.notes.length} 个音符`
-  const showResults = ui.finished && ui.mode !== 'listen' && !dismissed
-  const showMissed = ui.mode === 'follow' || ui.mode === 'touch'
+  const judged = ui.stats.correct + ui.stats.wrong + ui.stats.missed
+  const showResults = ui.finished && ui.mode !== 'listen' && judged > 0 && !dismissed
+  const showMissed = ui.mode === 'follow' || ui.mode === 'touch' || ui.stats.missed > 0
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden" data-state={dataState(ui)}>
@@ -157,8 +175,6 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
             value={ui.mode}
             onChange={(m) => {
               session.setMode(m)
-              if (loop.on && loop.a !== null && loop.b !== null) session.setLoop(loop.a, loop.b)
-              else session.clearLoop()
               setPracticeMode(m)
             }}
             options={[
@@ -188,7 +204,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
             <span className="flex items-center gap-1" title="准确率">
               <span className="text-muted max-[900px]:hidden">准确率 </span>
               <Target size={14} className="hidden text-muted max-[900px]:inline" />
-              <span className="tnum text-text">{Math.round(ui.stats.accuracy * 100)}%</span>
+              <span className="tnum text-text">{judged ? `${Math.round(ui.stats.accuracy * 100)}%` : '—'}</span>
             </span>
             <span className="flex items-center gap-1" title="连击">
               <span className="text-muted max-[900px]:hidden">连击 </span>
@@ -201,30 +217,30 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
         <PracticeSettings song={song} session={session} onReset={() => {
           useSettings.getState().resetPractice(song.id)
           session.pause()
-          applyLoop({ a: null, b: null, on: false })
           session.setMode('wait')
           session.setRate(1)
-          session.restart()
+          restartSong()
         }} />
       </header>
 
       <div className="ti-transport relative flex min-h-[44px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-surface-1 px-3 py-1.5 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
         <Button
+          ref={playButton}
           variant="primary"
           size="sm"
           iconOnly
           aria-label={ui.playing ? '暂停' : '播放'}
+          title={ui.playing ? '暂停' : '播放'}
           onClick={() => void toggle()}
         >
           {ui.playing ? <Pause size={15} /> : <Play size={15} />}
         </Button>
-        <Button variant="ghost" size="sm" iconOnly aria-label="从头开始" onClick={() => session.restart()}>
+        <Button variant="ghost" size="sm" iconOnly aria-label="从头开始" title="从头开始" onClick={restartSong}>
           <RotateCcw size={15} />
         </Button>
         <span className="tnum w-[104px] shrink-0 text-center font-ui text-[13px] text-muted">
-          {formatDuration(ui.time)} / {formatDuration(ui.duration)}
+          {formatDuration(position)} / {formatDuration(ui.duration)}
         </span>
-        {ui.waiting && <span className="shrink-0 font-ui text-[12px] text-muted">等待弹对…</span>}
         <div className="relative min-w-[48px] flex-1 self-center">
           {loop.a !== null && loop.b !== null && ui.duration > 0 && (
             <>
@@ -255,25 +271,35 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
             min={0}
             max={ui.duration}
             step={0.01}
-            value={Math.max(0, ui.time)}
+            value={position}
             onChange={(e) => session.seek(Number(e.target.value))}
             aria-label="进度"
           />
         </div>
-        <Button ref={timingButton} className="ti-timing-toggle" variant="ghost" size="sm" iconOnly
-          aria-label="速度与循环" aria-expanded={timingOpen} aria-controls="timing-controls"
-          onClick={() => setTimingOpen(!timingOpen)}><Gauge size={16} /></Button>
+        <Button
+          ref={timingButton}
+          className="ti-timing-toggle shrink-0"
+          variant={loop.on ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-label={loop.on ? '循环中，打开速度与循环' : '速度与循环'}
+          aria-expanded={timingOpen}
+          aria-controls="timing-controls"
+          onClick={() => setTimingOpen(!timingOpen)}
+        >
+          {loop.on ? <Repeat size={15} /> : <Gauge size={16} />}
+          {loop.on ? '循环中' : '速度与循环'}
+        </Button>
         <div id="timing-controls" ref={timingRef} data-open={timingOpen} className="ti-loop-controls flex items-center gap-3">
-          <label className="flex shrink-0 items-center gap-2">
-            <span className="font-ui text-[13px] text-muted">速度</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <label htmlFor="practice-speed" className="font-ui text-[13px] text-muted">速度</label>
             <Slider
+              id="practice-speed"
               className="w-[110px]"
               min={0.5}
               max={1.5}
               step={0.05}
               value={speed}
               onChange={(e) => applySpeed(Number(e.target.value))}
-              aria-label="速度"
             />
             <Button
               variant="ghost"
@@ -284,7 +310,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
             >
               {speed.toFixed(2)}×
             </Button>
-          </label>
+          </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="secondary" size="sm" aria-label="把当前位置设为循环起点" onClick={setA}>
               {loop.a !== null ? `A ${formatDuration(loop.a)}` : 'A'}
@@ -304,6 +330,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
               iconOnly
               aria-label="循环播放"
               aria-pressed={loop.on}
+              title={loop.on ? '关闭循环' : '开启循环'}
               disabled={!loopReady}
               onClick={() => applyLoop({ ...loop, on: !loop.on })}
             >
@@ -315,7 +342,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
                 size="sm"
                 iconOnly
                 aria-label="清除循环点"
-                onClick={() => applyLoop({ a: null, b: null, on: false })}
+                onClick={clearLoop}
               >
                 <X size={15} />
               </Button>
@@ -332,9 +359,13 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
           onRangeChange={keyboard.setRange}
           className="h-full"
         />}
+        {ui.mode === 'wait' && <WaitPrompt keys={ui.waitingKeys} range={range} onFit={keyboard.setRange} />}
         {ui.mode === 'touch' && !ui.playing && !ui.finished && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/70">
-            <p className="text-sm text-text">轻点短音，按住长条，松手收音。可多指合奏。</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/70 px-5 text-center">
+            <div className="text-sm leading-relaxed text-text">
+              <p>音块触线时点按对应轨道，长音按到尾。</p>
+              <p className="text-muted">和弦可同时按。<span className="ti-desktop-hint">也可以按轨道上的字母键。</span></p>
+            </div>
             <Button variant="primary" onClick={() => void toggle()}><Play size={15} />
               {ui.time > -LEAD_IN ? '继续落键' : '开始落键'}
             </Button>
@@ -348,8 +379,9 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
             elapsed={ui.elapsed}
             trouble={session.trouble()}
             showMissed={showMissed}
+            onReview={ui.duration >= MIN_LOOP_DURATION ? reviewSection : undefined}
             onRestart={() => {
-              session.restart()
+              restartSong()
               session.play()
             }}
             onBack={goBack}
@@ -361,6 +393,7 @@ function PracticeView({ song, goBack }: { song: Song; goBack: () => void }) {
         high={range.high}
         onRangeChange={keyboard.setRange}
         height={keyboard.height}
+        waitingKeys={ui.waitingKeys}
         className="h-[clamp(110px,20vh,190px)] w-full shrink-0"
       />
       <RangeBar view="practice" range={range} onChange={keyboard.setRange} fit={fit} />

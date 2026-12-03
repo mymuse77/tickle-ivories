@@ -1,20 +1,21 @@
 import { Button } from '@/components/ui/Button'
 import { formatDuration } from '@/lib/format'
 import { midiToName } from '@/lib/pitch'
-import type { SessionStats } from '@/practice/session'
+import type { SessionStats, TroubleNote } from '@/practice/session'
 import type { Song } from '@/songs/types'
 
 interface Props {
   song: Song
   stats: SessionStats
   elapsed: number
-  trouble: { midi: number; count: number }[]
+  trouble: TroubleNote[]
   showMissed: boolean
+  onReview?(time: number): void
   onRestart(): void
   onBack(): void
 }
 
-export function ResultPanel({ song, stats, elapsed, trouble, showMissed, onRestart, onBack }: Props) {
+export function ResultPanel({ song, stats, elapsed, trouble, showMissed, onReview, onRestart, onBack }: Props) {
   return (
     <div className="absolute inset-0 z-10 flex justify-center overflow-y-auto bg-bg/60">
       <div className="ti-panel-in my-auto w-[440px] max-w-[92vw] rounded-panel border border-line bg-surface-1 p-7 shadow-[0_24px_60px_rgb(0_0_0/0.5)]">
@@ -56,18 +57,29 @@ export function ResultPanel({ song, stats, elapsed, trouble, showMissed, onResta
         </dl>
 
         <div className="mt-5 border-t border-line pt-4">
-          <div className="font-ui text-[13px] text-muted">最容易出错的音</div>
+          <h3 className="font-ui text-[13px] font-semibold text-text">易错音</h3>
           {trouble.length ? (
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-ui text-[13px]">
-              {trouble.slice(0, 3).map((t) => (
-                <span key={t.midi}>
-                  <span className="text-text">{midiToName(t.midi)}</span>
-                  <span className="tnum ml-1 text-muted">×{t.count}</span>
-                </span>
-              ))}
-            </div>
+            <ul className="mt-1 divide-y divide-line font-ui text-[13px]">
+              {trouble.slice(0, 3).map((t) => {
+                const pitch = midiToName(t.midi)
+                const time = formatDuration(t.firstTime)
+                return (
+                  <li key={t.midi} className="flex min-h-8 items-center justify-between gap-3 py-0.5">
+                    <span className="text-text">{pitch}<span className="tnum ml-1.5 text-muted">×{t.count}</span></span>
+                    <span className="tnum ml-auto text-muted" title="曲中最早出错的位置">{time}</span>
+                    {onReview && (
+                      <Button variant="secondary" size="sm" aria-label={`练这一段，${pitch}，${time}`} onClick={() => onReview(t.firstTime)}>
+                        练这一段
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
           ) : (
-            <p className="mt-2 font-ui text-[13px] text-muted">没有弹错的音。</p>
+            <p className="mt-2 font-ui text-[13px] text-muted">
+              {stats.wrong ? '错键发生在音符之间。' : '这次没有错漏音。'}
+            </p>
           )}
         </div>
 

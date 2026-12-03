@@ -27,6 +27,7 @@ export interface KeyboardPaintInput {
   colors: SkinColors
   hints: boolean
   octaveShift: number
+  waitingKeys?: ReadonlyMap<number, Hand>
 }
 
 export interface HighwayNote {

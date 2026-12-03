@@ -5,7 +5,7 @@ import { useStageRange } from './useStageRange'
 import { frameLoop } from '@/lib/frameLoop'
 import { HighwayFx } from '@/practice/highwayFx'
 import { barHeight, HIGHWAY_WINDOW, highwayY } from '@/practice/highwayLayout'
-import { NOTE_HIT, type PracticeSession } from '@/practice/session'
+import { NOTE_HIT, NOTE_PENDING, type PracticeSession } from '@/practice/session'
 import { getSkin } from '@/skins'
 import { readSkinColors } from '@/skins/colors'
 import type { EdgeMarker, HighwayNote } from '@/skins/types'
@@ -77,6 +77,7 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
       const layout = view.layout
 
       const t = session.time
+      const listening = session.mode === 'listen'
       const visible: HighwayNote[] = []
       const edges: EdgeMarker[] = []
       const edgeBuckets = { left: -1, right: -1 }
@@ -112,8 +113,8 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
           bottom,
           hand: session.hands[i],
           black: rect.black,
-          state: session.states[i] as 0 | 1 | 2,
-          active: sounding && (session.mode === 'listen' || session.states[i] === NOTE_HIT),
+          state: listening ? NOTE_PENDING : session.states[i] as 0 | 1 | 2,
+          active: sounding && (listening || session.states[i] === NOTE_HIT),
         })
       }
 
@@ -137,7 +138,7 @@ export function NoteHighway({ session, low, high, onRangeChange, className = '' 
         sparks: fxRef.current.sparks,
         ripples: fxRef.current.ripples,
         edges,
-        waiting: session.waiting,
+        waiting: session.playing && session.waiting,
         loop,
       })
     })

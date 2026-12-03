@@ -13,7 +13,7 @@ const HINT_BLACK = '#9da1ad'
 const FONT = `'Pixelify Sans Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif`
 
 export function paintKeyboard(input: KeyboardPaintInput): void {
-  const { ctx, width, height, layout, nowMs, colors, hints, octaveShift } = input
+  const { ctx, width, height, layout, nowMs, colors, hints, octaveShift, waitingKeys } = input
   ctx.imageSmoothingEnabled = false
   const keyTop = FELT_H
   const keyH = height - keyTop
@@ -114,6 +114,20 @@ export function paintKeyboard(input: KeyboardPaintInput): void {
   for (const l of lit) {
     ctx.fillStyle = alpha(l.color, l.strength)
     ctx.fillRect(Math.round(l.x), 0, Math.round(l.w), FELT_H)
+  }
+
+  if (waitingKeys?.size) {
+    for (const k of layout.keys) {
+      const hand = waitingKeys.get(k.midi)
+      if (!hand) continue
+      const size = Math.max(3, Math.min(9, Math.round(k.w * 0.35)))
+      const x = Math.round(k.x + (k.w - size) / 2)
+      const y = keyTop + 14 - Math.floor(size / 2)
+      ctx.fillStyle = colors.bg
+      ctx.fillRect(x - 1, y - 1, size + 2, size + 2)
+      ctx.fillStyle = colors[hand]
+      ctx.fillRect(x, y, size, size)
+    }
   }
 
   const showLabel = layout.whiteW >= 13

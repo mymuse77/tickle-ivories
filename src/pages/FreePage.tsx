@@ -27,10 +27,18 @@ export function FreePage() {
   const nothingPlayed = f.recent.length === 0 && f.held.length === 0
   const keyboard = useKeyboardPrefs('free')
   const range = keyboard.range ?? (matchMedia('(pointer: coarse)').matches ? fitRange(60, 72) : { low: 48, high: 84 })
+  const takeBusy = f.takeStatus === 'loading' || f.takeStatus === 'saving'
+  const takeNotice = f.emptyTake ? '未录到琴音' : {
+    loading: '正在读取录制…',
+    saving: '正在保存…',
+    'read-error': '无法读取本地录制',
+    'write-error': '保存失败，可在本页回放',
+    ready: '',
+  }[f.takeStatus]
 
   return (
     <div className="flex h-full flex-col">
-      <div className="ti-free-controls flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface-1 px-4 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
+      <div className="ti-free-controls flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line bg-surface-1 px-4 py-1 shadow-[var(--panel-shadow),var(--chrome-highlight)]">
         <div className="flex min-w-0 items-center gap-3 max-lg:flex-wrap">
           <span className="shrink-0 font-ui text-[13px] text-muted">伴奏</span>
           <Select
@@ -100,33 +108,40 @@ export function FreePage() {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          {f.take && !f.ui.recording && (
-            <>
-              <span className="tnum font-ui text-[13px] text-muted">
-                {formatDuration(f.take.duration)} · {f.take.notes.length} 个音
-              </span>
-              <Button variant="ghost" size="sm" onClick={() => void f.togglePlayback()}>
-                {f.ui.takePlaying ? <Square size={13} /> : <Play size={13} />}
-                {f.ui.takePlaying ? '停止回放' : '回放'}
-              </Button>
-            </>
-          )}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           {f.ui.recording ? (
             <>
+              {f.take && <span className="text-[12px] text-muted">保存后替换上次录制</span>}
               <span className="tnum font-ui text-[13px] text-bad">
                 {formatDuration(f.ui.recElapsed)}
               </span>
               <Button variant="secondary" size="sm" onClick={f.stopRecording}>
                 <Square size={13} />
-                停止
+                停止并保存
               </Button>
             </>
           ) : (
-            <Button variant="secondary" size="sm" onClick={() => void f.startRecording()}>
-              <Circle size={13} className="fill-bad text-bad" />
-              录制
-            </Button>
+            <>
+              <span role="status" className={takeNotice ? 'text-[12px] text-muted' : 'sr-only'}>{takeNotice}</span>
+              {f.takeStatus === 'write-error' && (
+                <Button variant="ghost" size="sm" onClick={f.retryTakeSave}>重试保存</Button>
+              )}
+              {f.take && (
+                <>
+                  <span className="tnum whitespace-nowrap font-ui text-[13px] text-muted">
+                    最近录制 · {formatDuration(f.take.duration)} · {f.take.notes.length} 个音
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => void f.togglePlayback()}>
+                    {f.ui.takePlaying ? <Square size={13} /> : <Play size={13} />}
+                    {f.ui.takePlaying ? '停止回放' : '回放'}
+                  </Button>
+                </>
+              )}
+              <Button variant="secondary" size="sm" disabled={takeBusy} onClick={() => void f.startRecording()}>
+                <Circle size={13} className="fill-bad text-bad" />
+                {f.take ? '新录制' : '录制'}
+              </Button>
+            </>
           )}
         </div>
       </div>

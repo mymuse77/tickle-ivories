@@ -10,7 +10,7 @@ import {
   type PracticeMode,
   type SessionStats,
 } from '@/practice/session'
-import { assignHands } from '@/songs/hands'
+import { assignHands, type Hand } from '@/songs/hands'
 import type { Song } from '@/songs/types'
 import { resolveHandConfig, useSettings } from '@/state/settings'
 
@@ -18,6 +18,7 @@ export interface PracticeUi {
   mode: PracticeMode
   playing: boolean
   waiting: boolean
+  waitingKeys: ReadonlyMap<number, Hand>
   finished: boolean
   time: number
   duration: number
@@ -29,7 +30,8 @@ export interface PracticeUi {
 const snap = (s: PracticeSession): PracticeUi => ({
   mode: s.mode,
   playing: s.playing,
-  waiting: s.waiting,
+  waiting: s.playing && s.waiting,
+  waitingKeys: s.waitingKeys,
   finished: s.finished,
   time: s.time,
   duration: s.duration,
@@ -73,6 +75,7 @@ export function usePracticeSession(song: Song) {
     let statsDirty = false
     const unsubscribeSession = session.on((e) => {
       if (e.type === 'touchDown' || e.type === 'touchUp') {
+        if (typeof e.contact !== 'number') return
         const { midi, velocity } = session.notes[e.index]
         const owner = `touch:${e.index}`
         if (e.type === 'touchDown') {
@@ -83,8 +86,8 @@ export function usePracticeSession(song: Song) {
           keyLights.unhold(midi, owner)
         }
       } else if (e.type === 'stats') {
-        // Publish the HUD with the transport. Audio and canvas feedback run on the input/frame path.
-        statsDirty = true
+        if (session.mode === 'touch' || (session.playing && session.waiting)) setUi(snap(session))
+        else statsDirty = true
       } else if (e.type === 'seek' || e.type === 'state') {
         if (e.type === 'seek' || session.mode !== 'listen') autoLights.clear()
         setUi(snap(session))
@@ -101,8 +104,9 @@ export function usePracticeSession(song: Song) {
     })
     const detachKeyboard = attachComputerKeyboard()
     const unsubscribeInstrument = instrument.subscribe((e) => {
+      const contact = `${e.source}:${e.midi}`
       if (e.type === 'on') {
-        const r = session.noteOn(e.midi)
+        const r = session.noteOn(e.midi, contact)
         if (r.result === 'hit') {
           keyLights.hold(e.midi, e.source, session.hands[r.index])
         } else if (r.result === 'wrong') {
@@ -112,6 +116,7 @@ export function usePracticeSession(song: Song) {
           keyLights.hold(e.midi, e.source, e.midi >= 60 ? 'rh' : 'lh')
         }
       } else {
+        session.releaseTouch(contact)
         keyLights.unhold(e.midi, e.source)
       }
     })

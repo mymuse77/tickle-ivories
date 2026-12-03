@@ -1,3 +1,4 @@
+import { withAlpha } from './color'
 import type { HighwayPaintInput, SkinId } from './types'
 
 // Draw behind the notes so the next target always wins visual priority.
@@ -33,6 +34,22 @@ export function paintCombo({ ctx, combo, colors, width, height }: HighwayPaintIn
     if (!combo.reducedMotion) {
       const phase = pixel ? Math.floor(age * 12) / 12 : age
       const radius = 12 + (major ? 65 : 42) * (1 - (1 - phase) ** 2)
+      if (!broken) {
+        const reach = width * Math.min(1, phase * 2.4 + 0.08)
+        const y = height - 10
+        ctx.globalAlpha = 0.55 * (1 - age) ** 2
+        if (pixel) {
+          ctx.fillStyle = color
+          ctx.fillRect(Math.round(point.x - reach), y, Math.round(reach * 2), major ? 7 : 4)
+        } else {
+          const beam = ctx.createLinearGradient(0, y - 17, 0, y + 5)
+          beam.addColorStop(0, withAlpha(color, 0))
+          beam.addColorStop(0.78, color)
+          beam.addColorStop(1, withAlpha(color, 0))
+          ctx.fillStyle = beam
+          ctx.fillRect(point.x - reach, y - 17, reach * 2, 22)
+        }
+      }
       ctx.globalAlpha = 0.8 * (1 - age)
       ctx.strokeStyle = color
       ctx.lineWidth = pixel ? 3 : 2
@@ -52,7 +69,7 @@ export function paintCombo({ ctx, combo, colors, width, height }: HighwayPaintIn
     ctx.textBaseline = 'middle'
     const inset = ctx.measureText(label).width / 2 + 5
     const x = Math.max(inset, Math.min(width - inset, point.x))
-    const y = Math.max(18, Math.min(height - 18, point.y - 28))
+    const y = Math.max(18, Math.min(height - 18, point.y - 74))
     ctx.globalAlpha = combo.reducedMotion ? 1 : Math.min(1, (1 - age) * 4)
     ctx.lineWidth = 4
     ctx.lineJoin = 'round'

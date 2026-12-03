@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '@/audio/engine'
 import { attachComputerKeyboard } from '@/instrument/computerKeyboard'
 import { instrument } from '@/instrument/instrument'
@@ -7,6 +7,7 @@ import type { PlayedStageHandle } from '@/components/PlayedStage'
 import { createBacking, type Backing } from '@/free/backing'
 import { PlayedNotes } from '@/free/playedNotes'
 import { Recorder, TakePlayer, type Take } from '@/free/recorder'
+import { loadLatestTake, saveLatestTake } from '@/free/takeStorage'
 import { frameLoop } from '@/lib/frameLoop'
 import { useLibrary } from '@/songs/library'
 import type { Hand } from '@/songs/hands'
@@ -21,6 +22,8 @@ export interface FreeUi {
   recElapsed: number
   takePlaying: boolean
 }
+
+type TakeStorageStatus = 'loading' | 'ready' | 'saving' | 'read-error' | 'write-error'
 
 const PLAYER_DEPS = {
   now: () => audio.now(),
@@ -56,6 +59,40 @@ export function useFreePlay(songId: string | null) {
   const [held, setHeld] = useState<number[]>([])
   const [recent, setRecent] = useState<number[]>([])
   const [take, setTake] = useState<Take | null>(null)
+  const [takeStatus, setTakeStatus] = useState<TakeStorageStatus>('loading')
+  const [emptyTake, setEmptyTake] = useState(false)
+
+  const installTake = useCallback((next: Take) => {
+    const previous = takeRef.current
+    if (previous) {
+      for (const i of litPlayback.current) {
+        const { midi } = previous.notes[i]
+        keyLights.unhold(midi, `playback:${i}`)
+        played.noteOff(midi, audio.now())
+      }
+      litPlayback.current.clear()
+    }
+    takeRef.current = next
+    playerRef.current = new TakePlayer(next, PLAYER_DEPS)
+    setTake(next)
+  }, [played])
+
+  useEffect(() => {
+    let active = true
+    void loadLatestTake().then((saved) => {
+      if (!active) return
+      if (saved) installTake(saved)
+      setTakeStatus('ready')
+    }, () => {
+      if (active) setTakeStatus('read-error')
+    })
+    return () => { active = false }
+  }, [installTake])
+
+  const persistTake = (next: Take) => {
+    setTakeStatus('saving')
+    void saveLatestTake(next).then(() => setTakeStatus('ready'), () => setTakeStatus('write-error'))
+  }
 
   const snapUi = (over: Partial<FreeUi> = {}): FreeUi => {
     const b = backingRef.current
@@ -167,17 +204,23 @@ export function useFreePlay(songId: string | null) {
 
   const startRecording = async () => {
     await audio.init()
+    if (recorder.recording) return
+    setEmptyTake(false)
     playerRef.current?.stop()
-    recorder.start(audio.now())
     recStartAt.current = audio.now()
+    recorder.start(recStartAt.current)
     setUi(snapUi())
   }
 
   const stopRecording = () => {
-    const tk = recorder.stop(audio.now())
-    takeRef.current = tk
-    playerRef.current = new TakePlayer(tk, PLAYER_DEPS)
-    setTake(tk)
+    if (!recorder.recording) return
+    const next = recorder.stop(audio.now())
+    if (next.notes.length) {
+      installTake(next)
+      persistTake(next)
+    } else {
+      setEmptyTake(true)
+    }
     setUi(snapUi())
   }
 
@@ -197,6 +240,9 @@ export function useFreePlay(songId: string | null) {
     held,
     recent,
     take,
+    takeStatus,
+    emptyTake,
+    retryTakeSave: () => { if (take) persistTake(take) },
     volume,
     hasBacking: !!song,
     toggleBacking,
